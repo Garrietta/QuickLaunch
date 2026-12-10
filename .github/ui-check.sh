@@ -65,7 +65,10 @@ adb shell settings put secure enabled_accessibility_services $PKG/com.ahmedgeek.
 adb shell settings put secure accessibility_enabled 1
 sleep 3
 adb logcat -c
-open_q "text%205551234567%20hello%20from%20quick%20launch"; sleep 4
+open_q "text%20mom%20hello%20from%20quick%20launch"; sleep 4
+adb shell run-as $PKG cat cache/rows.txt; echo
+adb shell input keyevent 66; sleep 2
+adb shell run-as $PKG cat cache/rows.txt; echo
 adb shell input keyevent 66
 sleep 14
 adb exec-out screencap -p > shots/20-autosend.png

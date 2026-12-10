@@ -319,6 +319,17 @@ class Composer(private val app: QuickLaunchApp) {
             out.add(Result("addr|$restTrim", "${catalogVerb(spec)} $restTrim", IconSpec.Glyph(spec.glyph), Target.StartFlow(spec, address = restTrim), badge = "Action"))
             return
         }
+        // "text 5551234567 running late": a typed number or address, then the message.
+        val lead = CommandParser.splitWords(restTrim, 1)
+        if (lead != null && lead.second.isNotEmpty() &&
+            (if (email) ContactsIndex.looksLikeEmail(lead.first) else ContactsIndex.looksLikePhone(lead.first))
+        ) {
+            val title = if (spec.type == FlowType.MESSAGE) "Message ${lead.first}: ${lead.second}" else "${catalogVerb(spec)} ${lead.first}"
+            val target: Target = if (spec.type == FlowType.CALL) Target.Run { app.runner.call(lead.first) }
+            else Target.StartFlow(spec, text = lead.second, address = lead.first)
+            out.add(Result("addr|${lead.first}", title, IconSpec.Glyph(spec.glyph), target, badge = catalogVerb(spec)))
+            return
+        }
         val contacts = app.contacts
         if (!contacts.permitted()) {
             out.add(permissionRow())
