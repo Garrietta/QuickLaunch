@@ -26,6 +26,11 @@ open_q() {
 shot() {
   sleep "${2:-4}"
   adb exec-out screencap -p > "shots/$1.png"
+  # Text of every visible view, so the result list can be checked from the job log.
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  echo "=== UI $1"
+  adb shell cat /sdcard/ui.xml | grep -o -E '(text|content-desc)="[^"]+"' | sed -E 's/^(text|content-desc)=//' | tr '\n' '|'
+  echo
 }
 
 adb shell am start -n $ENTRY; shot 01-empty 3
@@ -49,6 +54,9 @@ adb shell input keyevent 67; adb shell input keyevent 67
 adb shell am start -n $PKG/com.ahmedgeek.quicklaunch.settings.SettingsActivity; shot 16-settings 4
 
 adb logcat -d -b crash > shots/crash.txt
+echo "=== CRASHES"; cat shots/crash.txt
 adb logcat -d -s QL:* AndroidRuntime:E > shots/logcat.txt
+echo "=== LOGCAT"; tail -60 shots/logcat.txt
 adb shell dumpsys window windows | grep -i -E "QuickLaunch|mCurrentFocus" > shots/windows.txt || true
+echo "=== WINDOWS"; cat shots/windows.txt
 exit 0
