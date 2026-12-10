@@ -53,6 +53,28 @@ adb shell input text "hello%sthere"; shot 15-flow-typed 3
 adb shell input keyevent 67; adb shell input keyevent 67
 adb shell am start -n $PKG/com.ahmedgeek.quicklaunch.settings.SettingsActivity; shot 16-settings 4
 
+# Auto-send: turn the service and the Messages option on, text a number, and see whether Send gets pressed.
+adb shell am force-stop $PKG
+printf '%s' '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><boolean name="auto_send_messages" value="true" /></map>' > /tmp/settings.xml
+adb push /tmp/settings.xml /data/local/tmp/settings.xml
+adb shell chmod 644 /data/local/tmp/settings.xml
+adb shell run-as $PKG mkdir -p shared_prefs
+adb shell run-as $PKG cp /data/local/tmp/settings.xml shared_prefs/settings.xml
+adb shell run-as $PKG cat shared_prefs/settings.xml
+adb shell settings put secure enabled_accessibility_services $PKG/com.ahmedgeek.quicklaunch.shortcut.AutoSendService
+adb shell settings put secure accessibility_enabled 1
+sleep 3
+adb logcat -c
+open_q "text%205551234567%20hello%20from%20quick%20launch"; sleep 4
+adb shell input keyevent 66
+sleep 14
+adb exec-out screencap -p > shots/20-autosend.png
+echo "=== AUTOSEND"
+adb logcat -d | grep -i -E "auto-send|QL  " | tail -20
+adb shell dumpsys window | grep -E "mCurrentFocus" | head -3
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml | grep -o -E '(text|content-desc|resource-id)="[^"]+"' | tr '\n' '|' | head -c 3000
+echo
+
 adb logcat -d -b crash > shots/crash.txt
 echo "=== CRASHES"; cat shots/crash.txt
 adb logcat -d -s QL:* AndroidRuntime:E > shots/logcat.txt
