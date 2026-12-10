@@ -6,6 +6,8 @@
     <dimen name="card_margin_h">16dp</dimen>
     <dimen name="card_max_width">560dp</dimen>
     <dimen name="card_top_offset">48dp</dimen>
+    <!-- Gap between the status bar and the card. -->
+    <dimen name="card_top_gap">8dp</dimen>
     <dimen name="card_elevation">20dp</dimen>
     <!-- Inset of the results body from the card edge; rows are highlighted inside it. -->
     <dimen name="card_padding">8dp</dimen>
@@ -25,4 +27,7 @@
     <!-- Above card_elevation: siblings draw and take touches in elevation order, not child order. -->
     <dimen name="menu_elevation">28dp</dimen>
     <dimen name="menu_gap">4dp</dimen>
+    <!-- Home screen search bar widget. -->
+    <dimen name="widget_bar_height">52dp</dimen>
+    <dimen name="widget_bar_radius">26dp</dimen>
 </resources>

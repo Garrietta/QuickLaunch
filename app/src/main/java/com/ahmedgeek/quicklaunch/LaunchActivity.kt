@@ -22,6 +22,8 @@ class LaunchActivity : Activity(), LauncherPanel.Host {
     private lateinit var panel: LauncherPanel
     private var imeShownOnce = false
     private var blurListener: Consumer<Boolean>? = null
+    private var oneUiBlur = false
+    private var crossWindowBlur = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,9 +55,19 @@ class LaunchActivity : Activity(), LauncherPanel.Host {
         }
     }
 
+    override fun onOneUiBlur(applied: Boolean) {
+        oneUiBlur = applied
+        applyDim(crossWindowBlur)
+    }
+
     private fun applyDim(blurEnabled: Boolean) {
+        crossWindowBlur = blurEnabled
         val lp = window.attributes
-        lp.dimAmount = if (blurEnabled) 0.15f else 0.45f
+        lp.dimAmount = when {
+            oneUiBlur -> 0f
+            blurEnabled -> 0.15f
+            else -> 0.45f
+        }
         window.attributes = lp
     }
 

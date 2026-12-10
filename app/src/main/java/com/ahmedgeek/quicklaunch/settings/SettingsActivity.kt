@@ -116,6 +116,23 @@ class SettingsActivity : Activity() {
             copy("quicklaunch://search?q=")
         }
 
+        section("Look")
+        val blurOk = com.ahmedgeek.quicklaunch.ui.OneUiBlur.supported
+        val blurAllowed = com.ahmedgeek.quicklaunch.ui.OneUiBlur.allowed(this)
+        row(
+            "Background blur",
+            when {
+                !blurOk -> "Uses One UI's own blur, which this phone doesn't have; Android's blur or a dim is used instead."
+                !blurAllowed -> "Off while Accessibility › Reduce transparency and blur is on, or a Galaxy Theme is applied."
+                else -> "One UI's blur behind the panel, light or dark to match the system. The panel itself uses One UI's dialog material."
+            },
+            status = prefs.backgroundBlur.name.lowercase().replaceFirstChar { it.uppercase() },
+        ) {
+            val all = com.ahmedgeek.quicklaunch.ui.OneUiBlur.Level.entries
+            prefs.backgroundBlur = all[(all.indexOf(prefs.backgroundBlur) + 1) % all.size]
+            build()
+        }
+
         section("Search")
         toggle("Live web suggestions", "Sends what you type to ${prefs.engine.label} as you type, like a browser's search bar.", prefs.webSuggestions) { prefs.webSuggestions = it }
         row("Search engine", "Where web searches and suggestions come from.", status = prefs.engine.label) {
@@ -123,6 +140,10 @@ class SettingsActivity : Activity() {
             prefs.engine = all[(all.indexOf(prefs.engine) + 1) % all.size]
             build()
         }
+        toggle(
+            "Search in the Google app", "Web searches open in the Google app, signed in to your account, so results and its " +
+                "suggestions are personalized. Off: your browser.", prefs.searchInGoogleApp,
+        ) { prefs.searchInGoogleApp = it }
         toggle("Search history", "Remember your web searches on this phone and suggest them again.", prefs.saveHistory) { prefs.saveHistory = it }
         row("Clear search history", null, status = "Clear") {
             app.history.clear()
@@ -157,6 +178,17 @@ class SettingsActivity : Activity() {
             "Call directly", if (call) "On. Call actions dial right away." else "Without it, the dialer opens with the number filled in.",
             status = if (call) "On" else "Allow",
         ) { if (!call) requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_PERMISSION) }
+
+        section("Send automatically")
+        val autoSend = com.ahmedgeek.quicklaunch.shortcut.AutoSendService.isEnabled(this)
+        row(
+            "Auto-send service", if (autoSend) "On. It presses Send only right after Quick Launch hands text to an app, and only if that exact text is in the box."
+            else "Android lets no app press Send in another app's chat except through accessibility. Turn on \"Quick Launch auto-send\" " +
+                "(if it's greyed out: App info › ⋮ › Allow restricted settings).",
+            status = if (autoSend) "On" else "Turn on",
+        ) { tryStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        toggle("Send AI prompts right away", "Claude, ChatGPT, Gemini and the rest send your prompt instead of waiting for you.", prefs.autoSendPrompts) { prefs.autoSendPrompts = it }
+        toggle("Send texts in Google Messages", "Messages opens with your text and it's sent for you, as RCS when the chat supports it.", prefs.autoSendMessages) { prefs.autoSendMessages = it }
 
         section("AI assistants")
         note("Type an assistant's name, then your prompt: \"claude what's on my calendar\", or \"ask\" to pick one. Enter hands the prompt to the app.")

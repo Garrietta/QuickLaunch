@@ -122,7 +122,7 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
     fun ask(a: Assistant, prompt: String): Boolean {
         a.uriTemplate?.let { template ->
             val uri = Uri.parse(template.replace("%s", Uri.encode(prompt)))
-            if (start(Intent(Intent.ACTION_VIEW, uri).setPackage(a.packageName))) return true
+            if (start(Intent(Intent.ACTION_VIEW, uri).setPackage(a.packageName))) return handedOff(a, prompt)
         }
         shareTargets[a.packageName]?.let { component ->
             val i = Intent(Intent.ACTION_SEND)
@@ -132,7 +132,7 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
             if (start(i)) {
                 if (prefs.copyPrompts) copy(prompt)
-                return true
+                return handedOff(a, prompt)
             }
         }
         processTextTargets[a.packageName]?.let { component ->
@@ -141,11 +141,17 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
                 .putExtra(Intent.EXTRA_PROCESS_TEXT, prompt)
                 .putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)
                 .setComponent(component)
-            if (start(i)) return true
+            if (start(i)) return handedOff(a, prompt)
         }
         val launch = pm.getLaunchIntentForPackage(a.packageName) ?: return false
         copy(prompt)
         return start(launch)
+    }
+
+    /** The prompt is in the app's message box: with auto-send on, press Send there. */
+    private fun handedOff(a: Assistant, prompt: String): Boolean {
+        if (prefs.autoSendPrompts) com.ahmedgeek.quicklaunch.shortcut.AutoSendService.armIfOn(a.packageName, prompt)
+        return true
     }
 
     /** Shared text to any app ("keep buy milk" -> Keep). */

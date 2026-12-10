@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto-send: idle until Quick Launch hands text to an app, then watches only that app for a few
+  seconds to press its Send button. Event types and package are set at runtime (none while idle).
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/autosend_description"
+    android:summary="@string/autosend_summary"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="0"
+    android:isAccessibilityTool="false" />

@@ -32,6 +32,9 @@ class OverlayController(private val app: QuickLaunchApp) {
     private var root: OverlayRootView? = null
     private var panel: LauncherPanel? = null
     private var blurListener: Consumer<Boolean>? = null
+    /** Samsung's blur is drawing the background (One UI has no cross-window blur). */
+    private var oneUiBlur = false
+    private var crossWindowBlur = false
 
     val isShowing: Boolean get() = root != null
 
@@ -67,6 +70,10 @@ class OverlayController(private val app: QuickLaunchApp) {
             override fun dismiss() = hide()
             override fun onDragStarted() = setPassThrough(true)
             override fun onDragCancelled() = setPassThrough(false)
+            override fun onOneUiBlur(applied: Boolean) {
+                oneUiBlur = applied
+                applyDim(crossWindowBlur)
+            }
         }
         val newPanel = LauncherPanel(app, newRoot, host)
         newRoot.onKey = { newPanel.handleKey(it) }
@@ -223,9 +230,14 @@ class OverlayController(private val app: QuickLaunchApp) {
         const val FOCUS_TIMEOUT_MS = 900L
     }
 
-    private fun dimFor(blurEnabled: Boolean) = if (blurEnabled) 0.15f else 0.45f
+    private fun dimFor(blurEnabled: Boolean) = when {
+        oneUiBlur -> 0f
+        blurEnabled -> 0.15f
+        else -> 0.45f
+    }
 
     private fun applyDim(blurEnabled: Boolean) {
+        crossWindowBlur = blurEnabled
         val r = root ?: return
         val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
         lp.dimAmount = dimFor(blurEnabled)

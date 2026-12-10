@@ -16,6 +16,9 @@
     <string name="widget_hint">Search</string>
     <string name="widget_ask">Ask an assistant</string>
     <string name="action_sms_sent">Message sent</string>
+    <string name="autosend_label">Quick Launch auto-send</string>
+    <string name="autosend_summary">Presses Send after Quick Launch hands your prompt or message to an app</string>
+    <string name="autosend_description">When you send a prompt to an AI app or a message through Google Messages from Quick Launch, this presses that app\'s Send button for you. It does nothing until then. After a hand-off it looks only at that one app, for up to 12 seconds, and presses Send only if the app\'s message box holds exactly the text you typed in Quick Launch. It reads nothing else and stores nothing.</string>
     <string name="action_timer_started">Timer started: %1$s</string>
     <string name="action_alarm_set">Alarm set for %1$s</string>
 

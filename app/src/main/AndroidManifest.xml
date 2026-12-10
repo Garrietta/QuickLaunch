@@ -147,6 +147,20 @@
                 android:resource="@xml/accessibility_service" />
         </service>
 
+        <!-- Optional: presses Send in the AI app or Google Messages after Quick Launch hands over your text. -->
+        <service
+            android:name=".shortcut.AutoSendService"
+            android:exported="true"
+            android:label="@string/autosend_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/auto_send_service" />
+        </service>
+
         <!-- Mirrors notifications into search while notification access is on. -->
         <service
             android:name=".notify.NotificationListener"

@@ -52,8 +52,14 @@ class ActionRunner(context: Context, private val prefs: Prefs) {
         }
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
             .putExtra("sms_body", body)
-        if (installed(GOOGLE_MESSAGES)) intent.setPackage(GOOGLE_MESSAGES)
-        return start(intent) || start(intent.setPackage(null))
+        val messagesApp = if (installed(GOOGLE_MESSAGES)) GOOGLE_MESSAGES else android.provider.Telephony.Sms.getDefaultSmsPackage(app)
+        if (messagesApp == GOOGLE_MESSAGES) intent.setPackage(GOOGLE_MESSAGES)
+        val ok = start(intent) || start(intent.setPackage(null))
+        // Optional: press Send in Messages once this exact text is in its box.
+        if (ok && prefs.autoSendMessages && body.isNotBlank() && messagesApp != null) {
+            com.ahmedgeek.quicklaunch.shortcut.AutoSendService.armIfOn(messagesApp, body)
+        }
+        return ok
     }
 
     fun call(number: String): Boolean {

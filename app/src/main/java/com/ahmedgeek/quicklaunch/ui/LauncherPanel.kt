@@ -65,6 +65,12 @@ class LauncherPanel(
 
         /** The drag ended without a drop: restore the window. */
         fun onDragCancelled()
+
+        /**
+         * One UI's blur now draws the background behind the panel: the host should drop its own dim
+         * (the blur preset carries its own tint, light or dark).
+         */
+        fun onOneUiBlur(applied: Boolean) {}
     }
 
     private var imeWasVisible = false
@@ -197,7 +203,28 @@ class LauncherPanel(
             host.dismiss()
         }
         installInsetsHandling()
+        applyBlur()
+        windowRoot.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = applyBlur()
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
+        rowMenu.blur = { menu -> OneUiBlur.apply(menu, OneUiBlur.Level.MEDIUM, res.getDimension(R.dimen.menu_radius)) }
         footerKeys.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ -> if (r - l != or_ - ol) fitFooterKeys() }
+    }
+
+    /**
+     * One UI's own blur, the way its panels look: the card gets the dialog material (HIGH ultra-thick),
+     * the screen behind it the level chosen in settings (popup-menu MEDIUM by default), each in its
+     * light or dark variant. Where Samsung's blur is unavailable nothing changes and the host keeps
+     * Android's cross-window blur or a plain dim.
+     */
+    private fun applyBlur() {
+        val cardBlur = OneUiBlur.apply(card, OneUiBlur.Level.HIGH, res.getDimension(R.dimen.card_radius))
+        card.setBackgroundResource(if (cardBlur) R.drawable.bg_card_blur else R.drawable.bg_card)
+        val level = app.prefs.backgroundBlur
+        val behind = cardBlur && level != OneUiBlur.Level.OFF && OneUiBlur.apply(scrim, level)
+        if (cardBlur && !behind) OneUiBlur.clear(scrim)
+        host.onOneUiBlur(behind)
     }
 
     /**
@@ -318,6 +345,7 @@ class LauncherPanel(
             if (!active) return@post
             index.revalidate(force = false)
             icons.prewarm(index.snapshot, iconCallback)
+            com.ahmedgeek.quicklaunch.widget.SearchBarWidget.refreshIfChanged(app)
         }
     }
 
@@ -368,7 +396,7 @@ class LauncherPanel(
     // ---- Insets --------------------------------------------------------------------------------
 
     private fun installInsetsHandling() {
-        val topOffsetMin = res.getDimensionPixelSize(R.dimen.card_top_offset)
+        val topGap = res.getDimensionPixelSize(R.dimen.card_top_gap)
         val sideMargin = res.getDimensionPixelSize(R.dimen.card_margin_h)
         val maxWidth = res.getDimensionPixelSize(R.dimen.card_max_width)
         val rowHeight = res.getDimensionPixelSize(R.dimen.row_height)
@@ -396,7 +424,8 @@ class LauncherPanel(
             // Phones: full width minus margins. Tablets, foldables, DeX, landscape: a centered card.
             val availableWidth = screenWidth - bars.left - bars.right - sideMargin * 2
             val cardWidth = minOf(availableWidth, maxWidth)
-            val topMargin = bars.top + maxOf(topOffsetMin, (screenHeight * 0.08f).toInt())
+            // Just under the status bar, so as many rows as possible fit above the keyboard.
+            val topMargin = bars.top + topGap
 
             val lp = card.layoutParams as ViewGroup.MarginLayoutParams
             if (lp.width != cardWidth || lp.topMargin != topMargin) {
@@ -545,6 +574,14 @@ class LauncherPanel(
     private fun webSearch(q: String) {
         if (q.isBlank()) return
         if (app.prefs.saveHistory) app.history.record(q)
+        if (app.prefs.searchInGoogleApp && app.runner.installed(GOOGLE_APP)) {
+            // The Google app searches signed in, so results (and its suggestions) are personalized.
+            val i = Intent(Intent.ACTION_WEB_SEARCH).setPackage(GOOGLE_APP).putExtra(android.app.SearchManager.QUERY, q)
+            if (app.runner.start(i)) {
+                finished()
+                return
+            }
+        }
         done(Browser.open(app, app.prefs.engine.searchUrl(q)))
     }
 
@@ -861,6 +898,7 @@ class LauncherPanel(
         // Stored under the old "tapped" names so users who acted on the previous hints are not asked again.
         const val PREF_USAGE_HINT_DISMISSED = "usage_hint_tapped"
         const val PREF_SHORTCUT_HINT_DISMISSED = "shortcut_hint_tapped"
+        const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
     }
 
     private val dragWatchdog = Runnable { endDrag(dropped = false) }

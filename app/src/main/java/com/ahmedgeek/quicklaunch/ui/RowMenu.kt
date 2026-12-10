@@ -44,6 +44,10 @@ class RowMenu(private val root: FrameLayout) {
     var isShowing = false
         private set
 
+    /** Applies One UI's blur to the menu surface; returns whether it took. Tried once, on first show. */
+    var blur: ((View) -> Boolean)? = null
+    private var blurTried = false
+
     /** Show [items] under [heading], hanging off [anchor] (the row): below it when it fits, above it otherwise. */
     fun show(heading: CharSequence, items: List<Item>, anchor: View) {
         if (items.isEmpty()) return
@@ -67,6 +71,10 @@ class RowMenu(private val root: FrameLayout) {
         }
         root.addView(catcher)
         root.addView(menu)
+        if (!blurTried) {
+            blurTried = true
+            if (blur?.invoke(menu) == true) menu.setBackgroundResource(R.drawable.bg_menu_blur)
+        }
 
         // Position relative to the root's content box, where FrameLayout lays out a top|left child.
         val rootPos = IntArray(2).also { root.getLocationInWindow(it) }

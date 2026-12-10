@@ -42,6 +42,30 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("copy_prompts", false)
         set(v) = sp.edit().putBoolean("copy_prompts", v).apply()
 
+    /** One UI blur behind the panel (the card itself always uses One UI's dialog material when blur is available). */
+    var backgroundBlur: com.ahmedgeek.quicklaunch.ui.OneUiBlur.Level
+        get() = try {
+            com.ahmedgeek.quicklaunch.ui.OneUiBlur.Level.valueOf(sp.getString("background_blur", null) ?: "MEDIUM")
+        } catch (e: IllegalArgumentException) {
+            com.ahmedgeek.quicklaunch.ui.OneUiBlur.Level.MEDIUM
+        }
+        set(v) = sp.edit().putString("background_blur", v.name).apply()
+
+    /** Press Send in the AI app once the prompt is in its message box (needs the auto-send service). */
+    var autoSendPrompts: Boolean
+        get() = sp.getBoolean("auto_send_prompts", false)
+        set(v) = sp.edit().putBoolean("auto_send_prompts", v).apply()
+
+    /** Press Send in Google Messages once the text is in the box (needs the auto-send service). */
+    var autoSendMessages: Boolean
+        get() = sp.getBoolean("auto_send_messages", false)
+        set(v) = sp.edit().putBoolean("auto_send_messages", v).apply()
+
+    /** Open web searches in the Google app (signed in, personalized) instead of the browser. */
+    var searchInGoogleApp: Boolean
+        get() = sp.getBoolean("search_in_google_app", false)
+        set(v) = sp.edit().putBoolean("search_in_google_app", v).apply()
+
     /** App names treated as AI assistants besides the well-known ones (the user's own agents). */
     var assistantNames: Set<String>
         get() = sp.getStringSet("assistant_names", null) ?: setOf("Muse", "Droid")

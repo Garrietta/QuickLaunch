@@ -16,8 +16,11 @@
     <color name="keycap_border">#1FFFFFFF</color>
     <color name="icon_placeholder">#2C2C2E</color>
     <color name="cursor">#F2F2F7</color>
+    <!-- Card fill when One UI's blur draws the surface: none, the preset supplies the tint. -->
+    <color name="card_blur_fill">#00000000</color>
     <color name="chip">#1FFFFFFF</color>
-    <color name="widget_bar">#E62A2A2D</color>
+    <color name="widget_bar">#B3202224</color>
+    <color name="widget_rim">#1AFFFFFF</color>
     <color name="settings_bg">#000000</color>
     <color name="settings_card">#1C1C1E</color>
     <color name="accent">#5E9BFF</color>
