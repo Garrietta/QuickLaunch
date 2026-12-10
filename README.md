@@ -50,6 +50,12 @@ Type an assistant's name and your prompt: **`claude what's on my calendar today`
 `gemini …`, or **`ask`** to pick one. Typing just `claude` offers **Ask Claude…** under the app. Enter hands
 the prompt to the app (shared text, or Claude Code's `claude://code/new?q=` link for **Claude Code**).
 
+**Send right away:** turn on *Quick Launch auto-send* (Settings › Send automatically). Android gives no
+app a way to press Send in another app's chat, so this small accessibility service does it: it stays idle
+until Quick Launch hands your text to an app, then watches only that app for up to 12 seconds and taps
+Send only if the message box holds exactly what you typed. It works the same for Google Messages, so
+`text mom running late` is sent as RCS without another tap.
+
 Your own agents count too: any app named **Muse** or **Droid** is treated as an assistant (change the
 names, or add any app that accepts shared text, in Settings). Prompts and messages are never sent to the
 search engine for suggestions.
@@ -69,6 +75,18 @@ One UI's Finder bar is built into the Home screen and can't be pointed at anothe
 4. **Quick Settings tile**, **Share › Search with Quick Launch**, and **Quick Launch** in the text
    selection menu all open it too.
 
+## Look
+
+On Galaxy phones the panel uses **One UI's own blur** (Samsung's SemBlurInfo, which One UI uses for its own
+dialogs and menus; Android's standard window blur does nothing on One UI): the card is One UI's
+dialog material and the screen behind it is blurred at the level you pick (popup-menu strength by default),
+light or dark to match the system. "Reduce transparency and blur" and Galaxy Themes turn it off, as they do
+for One UI itself.
+
+A Home screen widget can't blur the wallpaper (the launcher draws it, and only One UI Home's own bars get
+its blur), so the search bar widget is painted the way One UI's frosted bar looks over your wallpaper's
+colors, and repaints when the wallpaper or dark mode changes.
+
 ## Install
 
 1. Download [QuickLaunch.apk](../../releases/latest/download/QuickLaunch.apk) on the phone and install it.
@@ -82,6 +100,9 @@ It installs as `com.garrietta.quicklaunch`, so it sits next to the original if y
 
 ## Privacy
 
+- Turn on *Search in the Google app* to send web searches to the Google app instead of the browser: it's
+  signed in to your account, so results and its suggestions are personalized (Quick Launch's live
+  suggestions can't be, since it has no access to your Google account).
 - What you type goes to your search engine only for **live suggestions** (switch it off in Settings), and
   never when it's a message, an AI prompt or another action.
 - Site icons come from Google's favicon service. Nothing else uses the network.
