@@ -483,6 +483,11 @@ class LauncherPanel(
             }
         }
         Log.d(QuickLaunchApp.TAG, sb.toString())
+        try {
+            java.io.File(app.cacheDir, "rows.txt").writeText(sb.toString())
+        } catch (e: java.io.IOException) {
+            // debug aid only
+        }
     }
 
     private fun firstEnabled(): Int {
