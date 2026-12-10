@@ -124,21 +124,37 @@ class Composer(private val app: QuickLaunchApp) {
             scored.take(4).forEach { add(actions, it.second) }
         }
 
+        // Without a strong app, an exact or prefix hit on a contact, settings page or action is the top hit.
+        val promote = ArrayList<Result>(2)
         if (prefs.searchContacts && app.contacts.permitted() && qt.length >= 2 && cmd == null) {
-            app.contacts.search(qt, ContactsIndex.Need.ANY, 2).forEach { add(people, contactRow(it)) }
+            app.contacts.search(qt, ContactsIndex.Need.ANY, 2).forEach { c ->
+                val r = contactRow(c)
+                if (!strong && promote.isEmpty() && Match.score(c.match, qt) >= Match.PREFIX - 200) promote.add(r) else add(people, r)
+            }
         }
         if (prefs.searchSettings && cmd == null) {
             SettingsCatalog.search(qt, 2).forEach { s ->
-                add(settings, Result(s.key, s.title, IconSpec.Glyph(R.drawable.ic_settings), Target.OpenSetting(s), badge = "Settings"))
+                val r = Result(s.key, s.title, IconSpec.Glyph(R.drawable.ic_settings), Target.OpenSetting(s), badge = "Settings")
+                if (!strong && promote.isEmpty() && Match.best(s.targets, qt) >= Match.PREFIX - 200) promote.add(r) else add(settings, r)
             }
         }
+        if (!strong && promote.isEmpty() && actions.isNotEmpty() && qt.length >= 3) {
+            val first = actions[0]
+            val title = TextNormalizer.normalize(first.title.toString())
+            if (title.startsWith(qt) || title.split(' ').any { it.startsWith(qt) && it.length - qt.length <= 3 }) {
+                actions.removeAt(0)
+                promote.add(first)
+            }
+        }
+        for (r in promote) if (used.add(r.key)) top.add(r)
         if (prefs.searchNotifications) {
             val exclude = used.filter { it.startsWith("notif|") }.map { it.removePrefix("notif|") }.toSet()
             app.notifications.search(qt, 3, exclude).forEach { add(notifs, notificationRow(it)) }
         }
 
         // Web: the search itself, then history, websites and live suggestions.
-        add(web, Result("search|$raw", raw.trim(), IconSpec.Glyph(R.drawable.ic_search), Target.WebSearch(raw.trim()), subtitle = "Search $engineLabel"))
+        val searchRow = Result("search|$raw", raw.trim(), IconSpec.Glyph(R.drawable.ic_search), Target.WebSearch(raw.trim()), subtitle = "Search $engineLabel")
+        used.add(searchRow.key)
         if (prefs.saveHistory) app.history.search(raw, 2).forEach { add(web, historyRow(it)) }
         var sites = 0
         for (s in suggestions) {
@@ -160,22 +176,31 @@ class Composer(private val app: QuickLaunchApp) {
             queries++
         }
 
+        // Order. With a strong app: top hit block, apps, local results, then the web.
+        // Without one: top block (or the web search itself, so Enter searches), local results, the
+        // rest of the web, and only then loosely matching apps.
         val out = ArrayList<Section>(8)
-        if (top.isNotEmpty()) out.add(Section(null, top))
+        fun local() {
+            if (actions.isNotEmpty()) out.add(Section("Actions", actions))
+            if (people.isNotEmpty()) out.add(Section("Contacts", people))
+            if (settings.isNotEmpty()) out.add(Section("Settings", settings))
+            if (notifs.isNotEmpty()) out.add(Section("Notifications", notifs))
+        }
         if (strong) {
+            out.add(Section(null, top))
             if (more.isNotEmpty()) out.add(Section("Apps", more))
-            if (actions.isNotEmpty()) out.add(Section("Actions", actions))
-            if (people.isNotEmpty()) out.add(Section("Contacts", people))
-            if (settings.isNotEmpty()) out.add(Section("Settings", settings))
-            if (notifs.isNotEmpty()) out.add(Section("Notifications", notifs))
-            out.add(Section("Web", web))
+            local()
+            out.add(Section("Web", listOf(searchRow) + web))
         } else {
-            if (actions.isNotEmpty()) out.add(Section("Actions", actions))
-            out.add(Section(if (top.isEmpty()) null else "Web", web))
+            val hasLocal = actions.isNotEmpty() || people.isNotEmpty() || settings.isNotEmpty() || notifs.isNotEmpty()
+            if (!hasLocal) {
+                out.add(Section(null, top + searchRow + web))
+            } else {
+                out.add(Section(null, top + searchRow))
+                local()
+                if (web.isNotEmpty()) out.add(Section("Web", web))
+            }
             if (more.isNotEmpty()) out.add(Section("Apps", more))
-            if (people.isNotEmpty()) out.add(Section("Contacts", people))
-            if (settings.isNotEmpty()) out.add(Section("Settings", settings))
-            if (notifs.isNotEmpty()) out.add(Section("Notifications", notifs))
         }
         return out
     }
