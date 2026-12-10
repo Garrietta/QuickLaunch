@@ -457,6 +457,7 @@ class LauncherPanel(
         selected = sel.coerceAtLeast(0)
         resultsView.setSelected(selected)
         emptyView.visibility = if (count == 0 && query.isNotEmpty()) View.VISIBLE else View.GONE
+        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) logRows(sections)
         updateUsageHint()
         Trace.endSection()
 
@@ -465,6 +466,23 @@ class LauncherPanel(
         } else {
             app.suggest.cancel()
         }
+    }
+
+    /** Debug only (adb shell setprop log.tag.QL DEBUG): the composed list, for checking results without a screen. */
+    private fun logRows(sections: List<Section>) {
+        val sb = StringBuilder("rows for '").append(raw).append("'")
+        flow?.let { sb.append(" in ").append(it.chipText()) }
+        for (sec in sections) {
+            if (sec.results.isEmpty()) continue
+            sb.append("\n  [").append(sec.title ?: "top").append(']')
+            for (r in sec.results) {
+                sb.append("\n    ").append(r.title)
+                r.subtitle?.let { sb.append(" — ").append(it) }
+                r.badge?.let { sb.append(" (").append(it).append(')') }
+                if (!r.enabled) sb.append(" [hint]")
+            }
+        }
+        Log.d(QuickLaunchApp.TAG, sb.toString())
     }
 
     private fun firstEnabled(): Int {

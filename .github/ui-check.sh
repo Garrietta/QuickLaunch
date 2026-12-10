@@ -10,6 +10,7 @@ adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow
 adb shell cmd notification allow_listener $PKG/com.ahmedgeek.quicklaunch.notify.NotificationListener
 adb shell pm grant $PKG android.permission.READ_CONTACTS
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell setprop log.tag.QL DEBUG
 
 # A contact and a notification to find.
 adb shell content insert --uri content://com.android.contacts/raw_contacts --bind account_name:n: --bind account_type:n:
@@ -21,16 +22,16 @@ adb shell input keyevent 3
 sleep 3
 
 open_q() {
+  adb logcat -c
   adb shell am start -a android.intent.action.VIEW -d "quicklaunch://search?q=$1" $PKG
 }
 shot() {
   sleep "${2:-4}"
   adb exec-out screencap -p > "shots/$1.png"
-  # Text of every visible view, so the result list can be checked from the job log.
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+  # The composed result list (logged by debug builds), so results can be checked from the job log.
   echo "=== UI $1"
-  adb shell cat /sdcard/ui.xml | grep -o -E '(text|content-desc)="[^"]+"' | sed -E 's/^(text|content-desc)=//' | tr '\n' '|'
-  echo
+  adb logcat -d -s QL:D | sed -E 's/^.{0,40} QL +: //' | awk '/rows for/{buf=""} {buf=buf"\n"$0} END{print buf}'
+  adb logcat -c
 }
 
 adb shell am start -n $ENTRY; shot 01-empty 3
@@ -46,7 +47,7 @@ open_q "weather%20tomorrow"; shot 10-web 6
 open_q "youtube"; shot 11-youtube 6
 # Action mode: pick "Send message", choose Mom, type a message.
 open_q "message"; sleep 3
-adb shell input keyevent 66; shot 12-flow-to 3
+adb logcat -c; adb shell input keyevent 66; shot 12-flow-to 3
 adb shell input text "mo"; shot 13-flow-mom 3
 adb shell input keyevent 66; shot 14-flow-body 3
 adb shell input text "hello%sthere"; shot 15-flow-typed 3

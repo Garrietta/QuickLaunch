@@ -35,6 +35,9 @@ object SuggestParser {
             val text = (texts[i] as? String)?.trim() ?: continue
             if (text.isEmpty()) continue
             val type = types?.getOrNull(i) as? String
+            // Calculator answers ("= 84") and other non-search types duplicate our own rows.
+            if (type != null && type !in SEARCHABLE_TYPES) continue
+            if (text.startsWith("= ")) continue
             val nav = type == "NAVIGATION" || (type == null && looksLikeUrl(text))
             val key = text.lowercase()
             if (!seen.add(key)) continue
@@ -43,6 +46,8 @@ object SuggestParser {
         }
         return out
     }
+
+    private val SEARCHABLE_TYPES = setOf("QUERY", "NAVIGATION", "ENTITY", "PERSONALIZED_QUERY", "PERSONALIZED_NAVIGATION")
 
     private fun looksLikeUrl(s: String): Boolean = s.startsWith("http://") || s.startsWith("https://")
 }

@@ -21,6 +21,12 @@ class WebTest {
     }
 
     @Test
+    fun skipsCalculatorAnswers() {
+        val body = """["12*7",["= 84","12*75"],["",""],[],{"google:suggesttype":["CALCULATOR","QUERY"]}]"""
+        assertEquals(listOf("12*75"), SuggestParser.parse(body).map { it.text })
+    }
+
+    @Test
     fun parsesPlainOpenSearchAndJunk() {
         val s = SuggestParser.parse("""["you",["youtube","you tube music é"]]""")
         assertEquals(listOf("youtube", "you tube music é"), s.map { it.text })
