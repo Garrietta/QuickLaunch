@@ -83,8 +83,8 @@ object Sites {
         if (squashed.length < 3) return false
         val labels = host.split('.')
         if (labels.size < 2) return false
+        // The site's own name must be the app's name: chromecast.com is not Chrome's site.
         val registrable = labels[labels.size - 2]
-        return registrable == squashed || host.replace(".", "").startsWith(squashed) ||
-            (known(normalizedLabel) == host)
+        return registrable == squashed || known(normalizedLabel) == host
     }
 }

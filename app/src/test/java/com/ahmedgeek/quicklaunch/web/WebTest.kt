@@ -43,6 +43,7 @@ class WebTest {
         assertTrue(Sites.belongsTo("youtube.com", "youtube"))
         assertTrue(Sites.belongsTo("music.youtube.com", "youtube music"))
         assertFalse(Sites.belongsTo("apple.com", "youtube"))
+        assertFalse(Sites.belongsTo("chromecast.com", "chrome"))
         assertNull(Sites.known("my weird app"))
         assertEquals("youtube.com", Sites.knownByPrefix("yout", 2).first().second)
     }

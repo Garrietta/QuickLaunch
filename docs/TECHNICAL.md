@@ -144,6 +144,29 @@ clipboard/            LinkDetector (pure URL check), ClipboardLinkSource (focus-
 launch/AppLauncher    LauncherApps.startMainActivity, handles work profiles
 ```
 
+## Finder edition (this fork)
+
+```
+results/Composer      builds the sections: top hit + its notification/action/website, apps, actions,
+                      contacts, settings, notifications, web; action-mode steps
+results/Result        Result (row), IconSpec, Target (what a row does), Section
+actions/              CommandParser ("text mom hi"), Flows (step definitions), TimeParser, Calc,
+                      ContactsIndex, Assistants (AI handoff), AppSearch, SettingsCatalog, ActionRunner (intents)
+notify/               NotificationListener mirrors notifications into NotificationStore (in-process)
+web/                  SuggestClient (debounced, cached), SearchHistory (on-device TSV), SuggestParser,
+                      SearchEngine, Sites, Browser (forces the default browser)
+settings/             Prefs, SettingsActivity
+widget/, shortcut/    Home screen search bar widget, Quick Settings tile
+```
+
+- The panel recomposes on every keystroke from in-memory sources; suggestions, contacts and
+  notifications arrive asynchronously and recompose with the selection held on the same row (by key).
+- Action mode: a chip in the bar shows the action ("Message · Mom"); Enter advances, Backspace on an
+  empty box goes back a step, the chip or Esc cancels.
+- Queries that are messages or AI prompts are never sent for suggestions (`Composer.privateQuery`).
+- Debug builds log the composed rows with `adb shell setprop log.tag.QL DEBUG`; the "UI check" workflow
+  uses that on an emulator.
+
 ## Known limits
 
 - Opening Quick Launch over a video app that auto-enters picture-in-picture (YouTube) sends that
