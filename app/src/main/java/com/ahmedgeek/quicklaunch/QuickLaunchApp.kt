@@ -27,6 +27,23 @@ class QuickLaunchApp : Application() {
     lateinit var clipboardLinks: ClipboardLinkSource
         private set
 
+    lateinit var prefs: com.ahmedgeek.quicklaunch.settings.Prefs
+        private set
+    lateinit var history: com.ahmedgeek.quicklaunch.web.SearchHistory
+        private set
+    lateinit var suggest: com.ahmedgeek.quicklaunch.web.SuggestClient
+        private set
+    lateinit var notifications: com.ahmedgeek.quicklaunch.notify.NotificationStore
+        private set
+    lateinit var contacts: com.ahmedgeek.quicklaunch.actions.ContactsIndex
+        private set
+    lateinit var assistants: com.ahmedgeek.quicklaunch.actions.Assistants
+        private set
+    lateinit var runner: com.ahmedgeek.quicklaunch.actions.ActionRunner
+        private set
+    lateinit var composer: com.ahmedgeek.quicklaunch.results.Composer
+        private set
+
     override fun onCreate() {
         val t0 = SystemClock.elapsedRealtimeNanos()
         super.onCreate()
@@ -36,9 +53,20 @@ class QuickLaunchApp : Application() {
         homeShortcuts = com.ahmedgeek.quicklaunch.launch.HomeShortcuts(this, index)
         overlay = OverlayController(this)
         clipboardLinks = ClipboardLinkSource(this)
+        prefs = com.ahmedgeek.quicklaunch.settings.Prefs(this)
+        history = com.ahmedgeek.quicklaunch.web.SearchHistory(filesDir)
+        suggest = com.ahmedgeek.quicklaunch.web.SuggestClient(prefs)
+        notifications = com.ahmedgeek.quicklaunch.notify.NotificationStore(this)
+        contacts = com.ahmedgeek.quicklaunch.actions.ContactsIndex(this)
+        assistants = com.ahmedgeek.quicklaunch.actions.Assistants(this, index, prefs)
+        runner = com.ahmedgeek.quicklaunch.actions.ActionRunner(this, prefs)
+        composer = com.ahmedgeek.quicklaunch.results.Composer(this)
 
         // Cache load runs concurrently with LaunchActivity.onCreate; the activity waits a few ms at most.
-        Bg.bg.post { index.loadCache() }
+        Bg.bg.post {
+            index.loadCache()
+            history.load()
+        }
 
         getSystemService(LauncherApps::class.java).registerCallback(packageCallback, Bg.bg)
 
@@ -62,6 +90,8 @@ class QuickLaunchApp : Application() {
 
         private fun changed(packageName: String) {
             icons.invalidatePackage(packageName)
+            com.ahmedgeek.quicklaunch.web.Browser.invalidate()
+            Bg.main.post { runner.forgetPackage(packageName) }
             index.revalidate(force = true)
         }
     }

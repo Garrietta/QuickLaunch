@@ -2,7 +2,7 @@
 <!--
   Context menu for a result row, shown on long press. Lives inside the panel's own window (never a
   PopupWindow: that would take window focus from the overlay, which reads focus loss as "dismiss").
-  Title, then one line per action; items reuse the row highlight so pressed state matches the list.
+  Title, then one menu_item per action (added by RowMenu); items reuse the row highlight.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
@@ -23,6 +23,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
+        android:maxWidth="320dp"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
         android:paddingTop="6dp"
@@ -31,16 +32,4 @@
         android:textSize="12sp"
         android:textStyle="bold"
         android:letterSpacing="0.02" />
-
-    <TextView
-        android:id="@+id/menu_app_info"
-        style="@style/MenuItem"
-        android:drawableStart="@drawable/ic_info"
-        android:text="@string/menu_app_info" />
-
-    <TextView
-        android:id="@+id/menu_add_home"
-        style="@style/MenuItem"
-        android:drawableStart="@drawable/ic_add_home"
-        android:text="@string/menu_add_home" />
 </LinearLayout>

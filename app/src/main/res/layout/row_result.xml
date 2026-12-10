@@ -17,22 +17,41 @@
         android:contentDescription="@null"
         android:scaleType="centerInside" />
 
-    <TextView
-        android:id="@+id/label"
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="@color/text_primary"
-        android:textSize="16sp" />
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/badge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
         android:layout_marginEnd="10dp"
+        android:maxLines="1"
         android:textColor="@color/text_secondary"
         android:textSize="12sp"
         android:visibility="gone" />
@@ -54,9 +73,9 @@
         android:visibility="invisible" />
 
     <!--
-      Pin toggle, shown on the selected row only. Always laid out at 48dp so the target never moves or
-      resizes; idle rows just set alpha 0 and non-clickable so taps there launch the row as usual.
-      Outline when the app can be pinned, filled when it is pinned.
+      Trailing button. Pin toggle on the selected app row; "fill the search box" arrow on suggestion and
+      history rows. Always laid out at 48dp so targets never move; rows without one set alpha 0 and
+      non-clickable so taps there act on the row.
     -->
     <ImageView
         android:id="@+id/pin"

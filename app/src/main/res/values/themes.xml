@@ -22,6 +22,16 @@
         <item name="android:windowContentTransitions">false</item>
     </style>
 
+    <!-- Settings screen: an ordinary opaque activity following the system light/dark setting. -->
+    <style name="Theme.QuickLaunch.Settings" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/settings_bg</item>
+        <item name="android:statusBarColor">@color/transparent</item>
+        <item name="android:navigationBarColor">@color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+
     <!-- One action line in the row context menu: glyph, gap, label; pressed state from bg_row. -->
     <style name="MenuItem">
         <item name="android:layout_width">match_parent</item>

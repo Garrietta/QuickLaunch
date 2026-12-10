@@ -25,16 +25,30 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
-import com.ahmedgeek.quicklaunch.clipboard.ClipboardLinkSource
+import com.ahmedgeek.quicklaunch.actions.Contact
+import com.ahmedgeek.quicklaunch.actions.FlowState
+import com.ahmedgeek.quicklaunch.actions.FlowType
+import com.ahmedgeek.quicklaunch.actions.StepKind
+import com.ahmedgeek.quicklaunch.actions.TimeParser
 import com.ahmedgeek.quicklaunch.index.AppEntry
 import com.ahmedgeek.quicklaunch.launch.LaunchResult
+import com.ahmedgeek.quicklaunch.results.IconSpec
+import com.ahmedgeek.quicklaunch.results.Result
+import com.ahmedgeek.quicklaunch.results.Section
+import com.ahmedgeek.quicklaunch.results.Target
 import com.ahmedgeek.quicklaunch.search.Ranker
 import com.ahmedgeek.quicklaunch.search.TextNormalizer
+import com.ahmedgeek.quicklaunch.settings.SettingsActivity
+import com.ahmedgeek.quicklaunch.web.Browser
+import java.time.LocalDateTime
 
 /**
- * The search UI, independent of how it is hosted. [LaunchActivity] hosts it in an activity window
- * (fallback); [com.ahmedgeek.quicklaunch.overlay.OverlayController] hosts it in a system overlay window.
- * Everything here runs on the main thread and is sub-millisecond except the first layout.
+ * The search UI, independent of how it is hosted. [com.ahmedgeek.quicklaunch.LaunchActivity] hosts it in an
+ * activity window (fallback); [com.ahmedgeek.quicklaunch.overlay.OverlayController] in a system overlay window.
+ *
+ * Two modes: search (apps first, then actions, people, settings, notifications and the web, composed by
+ * [com.ahmedgeek.quicklaunch.results.Composer]) and action mode, where a chip in the bar shows the action
+ * being filled in ("Message · Mom") and each Enter moves to its next step.
  */
 class LauncherPanel(
     private val app: QuickLaunchApp,
@@ -59,12 +73,15 @@ class LauncherPanel(
     private val icons = app.icons
     private val launcher = app.launcher
     private val clipboard = app.clipboardLinks
+    private val composer = app.composer
     private val res = windowRoot.resources
 
     private val scrim: View = windowRoot.findViewById(R.id.root)
     private val rowMenu = RowMenu(windowRoot.findViewById<FrameLayout>(R.id.root))
     private val card: View = windowRoot.findViewById(R.id.card)
     val input: EditText = windowRoot.findViewById(R.id.input)
+    private val chip: TextView = windowRoot.findViewById(R.id.chip)
+    private val barButton: ImageView = windowRoot.findViewById(R.id.bar_button)
     private val resultsView: ResultsView = windowRoot.findViewById(R.id.results)
     private val resultsScroll: ResultsScroll = windowRoot.findViewById(R.id.results_scroll)
     private val emptyView: TextView = windowRoot.findViewById(R.id.empty)
@@ -89,34 +106,31 @@ class LauncherPanel(
     )
     private val prefs = app.getSharedPreferences("ql", android.content.Context.MODE_PRIVATE)
 
-    private val results = ArrayList<AppEntry>(Ranker.MAX_RESULTS)
+    private val apps = ArrayList<AppEntry>(Ranker.MAX_RESULTS)
+    private val scores = IntArray(Ranker.MAX_RESULTS)
     /** URL on the clipboard when the panel opened, offered as the first row while the query is empty. */
     private var link: String? = null
     private var linkChecked = false
+    /** What is typed, as typed. */
+    private var raw = ""
+    /** [raw] normalized for app matching. */
     private var query = ""
-    /** Index over the combined list: the link row (when shown) is 0, app results follow. */
+    private var flow: FlowState? = null
+    /** Index over the rows (headers excluded). */
     private var selected = 0
     private var launched = false
     private var active = false
     private var dragging = false
-    private var pinnedSectionShown = false
 
     private val iconCallback: (String, Bitmap) -> Unit = { key, bitmap -> resultsView.onIconLoaded(key, bitmap) }
 
     init {
         resultsView.iconLoader = icons
-        resultsView.onRowClick = { entry -> launch(entry) }
-        resultsView.onLinkClick = { url -> openLink(url) }
-        resultsView.onRowLongPress = { entry, row -> if (!launched && !dragging) rowMenu.show(entry, row) }
-        resultsView.onRowDrag = { entry, row -> startDrag(entry, row) }
-        rowMenu.canAddToHome = { entry -> app.homeShortcuts.canAdd(entry) }
-        rowMenu.onAppInfo = { entry -> showAppInfo(entry) }
-        rowMenu.onAddToHome = { entry -> addToHome(entry) }
-        resultsView.onPinClick = { entry, button -> togglePin(entry, button) }
+        resultsView.onRowClick = { r -> activate(r) }
+        resultsView.onRowLongPress = { r, row -> if (!launched && !dragging) showMenu(r, row) }
+        resultsView.onRowDrag = { r, row -> r.entry?.let { startDrag(it, row) } ?: false }
+        resultsView.onTrailingClick = { r, button -> onTrailing(r, button) }
         windowRoot.setOnDragListener { _, event ->
-            if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) {
-                Log.d(QuickLaunchApp.TAG, "drag event action=${event.action} result=${event.result} dragging=$dragging")
-            }
             when (event.action) {
                 android.view.DragEvent.ACTION_DRAG_STARTED -> event.localState is AppEntry
                 android.view.DragEvent.ACTION_DRAG_ENDED -> {
@@ -128,6 +142,14 @@ class LauncherPanel(
         }
         scrim.setOnClickListener { host.dismiss() }
         card.setOnClickListener { /* consume: taps on the card never dismiss */ }
+        chip.setOnClickListener { cancelFlow() }
+        barButton.setOnClickListener {
+            when {
+                input.text.isNotEmpty() -> input.setText("")
+                flow != null -> cancelFlow()
+                else -> openSettings(null)
+            }
+        }
 
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -136,8 +158,10 @@ class LauncherPanel(
         })
         input.setOnEditorActionListener { _, actionId, event ->
             val isEnterKey = actionId == EditorInfo.IME_NULL && event != null && event.action == KeyEvent.ACTION_DOWN
-            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE || isEnterKey) {
-                launchSelected()
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_SEND || isEnterKey
+            ) {
+                activateSelected()
             }
             true
         }
@@ -149,8 +173,7 @@ class LauncherPanel(
         usageHint.onClick = {
             try {
                 app.startActivity(
-                    android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             } catch (e: RuntimeException) {
                 Log.w(QuickLaunchApp.TAG, "usage access settings unavailable", e)
@@ -165,8 +188,8 @@ class LauncherPanel(
         shortcutHint.onClick = {
             try {
                 app.startActivity(
-                    android.content.Intent(app, com.ahmedgeek.quicklaunch.shortcut.ShortcutDisclosureActivity::class.java)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    Intent(app, com.ahmedgeek.quicklaunch.shortcut.ShortcutDisclosureActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             } catch (e: RuntimeException) {
                 Log.w(QuickLaunchApp.TAG, "disclosure activity start failed", e)
@@ -180,7 +203,6 @@ class LauncherPanel(
     /**
      * The Ctrl+D hint is optional: on phone-width cards the mandatory hints already fill the footer,
      * so it appears only where the whole row fits (tablets, landscape, DeX, unfolded foldables).
-     * Widths are taken from real layouts, never from re-measuring laid-out children.
      */
     private fun fitFooterKeys() {
         val available = footerKeys.width - footerKeys.paddingLeft - footerKeys.paddingRight
@@ -206,10 +228,10 @@ class LauncherPanel(
     }
 
     private fun updateUsageHint() {
-        val show = query.isEmpty() && !prefs.getBoolean(PREF_USAGE_HINT_DISMISSED, false) && !index.usagePermitted()
+        val idle = query.isEmpty() && flow == null
+        val show = idle && !prefs.getBoolean(PREF_USAGE_HINT_DISMISSED, false) && !index.usagePermitted()
         val visibility = if (show) View.VISIBLE else View.GONE
-        // Keyboard-first app: offer the Ctrl+Space setup until it is enabled or dismissed, keyboard attached or not.
-        val showShortcut = query.isEmpty() &&
+        val showShortcut = idle &&
             !prefs.getBoolean(PREF_SHORTCUT_HINT_DISMISSED, false) &&
             !com.ahmedgeek.quicklaunch.shortcut.KeyboardShortcutService.isEnabled(app)
         val shortcutVisibility = if (showShortcut) View.VISIBLE else View.GONE
@@ -263,16 +285,31 @@ class LauncherPanel(
 
     // ---- Lifecycle -----------------------------------------------------------------------------
 
-    /** Called every time the panel becomes visible. Renders cached results synchronously. */
-    fun onShown() {
+    /**
+     * Called every time the panel becomes visible. Renders cached results synchronously.
+     * [initialQuery] prefills the box (shared text, a search intent, a gesture app's deep link).
+     */
+    fun onShown(initialQuery: String? = null) {
         active = true
         launched = false
         imeWasVisible = false
         link = null
         linkChecked = false
-        index.listener = { onIndexChanged() }
+        flow = null
+        updateChip()
+        index.listener = { recompose(keep = true) }
+        app.contacts.listener = { if (active) recompose(keep = true) }
+        app.notifications.onChanged = { if (active && (raw.isNotEmpty() || flow != null)) recompose(keep = true) }
+        app.contacts.ensureLoaded()
+        app.assistants.refresh { if (active) recompose(keep = true) }
         updateFooter()
-        if (input.text.isNotEmpty()) input.setText("") else rerank()
+        val text = initialQuery.orEmpty()
+        if (input.text.toString() != text) {
+            input.setText(text)
+            input.setSelection(input.text.length)
+        } else {
+            onQueryChanged(text)
+        }
         // Succeeds only if the window already has focus (a re-show); otherwise onWindowFocusGained retries.
         refreshLink()
         input.requestFocus()
@@ -290,6 +327,9 @@ class LauncherPanel(
         dragging = false
         windowRoot.removeCallbacks(dragWatchdog)
         index.listener = null
+        app.contacts.listener = null
+        app.notifications.onChanged = null
+        app.suggest.cancel()
     }
 
     /** Android 10+ releases the clipboard only to the focused window; hosts call this when focus arrives. */
@@ -307,44 +347,19 @@ class LauncherPanel(
         linkChecked = true
         if (found == link) return
         link = found
-        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "clipboard link=${found != null}")
-        selected = 0
-        bindResults()
+        if (raw.isEmpty() && flow == null) recompose(keep = false)
     }
-
-    /** The link row only competes with the empty-query list; typing means the user wants an app. */
-    private fun visibleLink(): String? = if (query.isEmpty()) link else null
-
-    /**
-     * Pinned apps lead the empty-query list (the ranker puts them first), shown as their own section.
-     * Typed results are one ranked list, so the section is hidden there.
-     */
-    private fun pinnedCount(): Int {
-        if (query.isNotEmpty()) return 0
-        var n = 0
-        while (n < results.size && results[n].pinOrder >= 0) n++
-        return n
-    }
-
-    private fun bindResults() = resultsView.bind(visibleLink(), results, pinnedCount(), selected, iconCallback)
-
-    /** Rows the user can select: the link row plus app results. */
-    private fun rowCount(): Int = (if (visibleLink() != null) 1 else 0) + results.size
 
     private fun openLink(url: String) {
-        if (launched) return
-        launched = true
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             app.startActivity(intent)
-            host.dismiss()
+            finished()
         } catch (e: ActivityNotFoundException) {
-            launched = false
             Toast.makeText(app, R.string.error_no_browser, Toast.LENGTH_SHORT).show()
         } catch (e: RuntimeException) {
-            launched = false
             Log.w(QuickLaunchApp.TAG, "open link failed", e)
             Toast.makeText(app, R.string.error_no_browser, Toast.LENGTH_SHORT).show()
         }
@@ -358,9 +373,7 @@ class LauncherPanel(
         val maxWidth = res.getDimensionPixelSize(R.dimen.card_max_width)
         val rowHeight = res.getDimensionPixelSize(R.dimen.row_height)
         val headerHeight = res.getDimensionPixelSize(R.dimen.section_header_height)
-        val separatorHeight = res.getDimensionPixelSize(R.dimen.section_separator_height)
         val fixedChrome = res.getDimensionPixelSize(R.dimen.input_height) + res.getDimensionPixelSize(R.dimen.card_padding) * 2
-        // The footer (keycaps with a physical keyboard, or the instant mode offer) only takes room when shown.
         val footerHeight = (rowHeight * 0.85f).toInt()
 
         ViewCompat.setOnApplyWindowInsetsListener(windowRoot) { v, insets ->
@@ -380,8 +393,7 @@ class LauncherPanel(
             val bottom = maxOf(bars.bottom, ime.bottom) + sideMargin
             v.setPadding(bars.left, 0, bars.right, bottom)
 
-            // Phones: full width minus margins. Tablets, foldables, DeX, landscape: a centered card
-            // capped at card_max_width, sitting a bit lower so it reads as a floating palette.
+            // Phones: full width minus margins. Tablets, foldables, DeX, landscape: a centered card.
             val availableWidth = screenWidth - bars.left - bars.right - sideMargin * 2
             val cardWidth = minOf(availableWidth, maxWidth)
             val topMargin = bars.top + maxOf(topOffsetMin, (screenHeight * 0.08f).toInt())
@@ -395,19 +407,10 @@ class LauncherPanel(
 
             val hintRows = (if (usageHint.view.visibility == View.VISIBLE) 1 else 0) + (if (shortcutHint.view.visibility == View.VISIBLE) 1 else 0)
             val hintRow = hintRows * rowHeight + (if (hintRows > 0) headerHeight else 0)
-            val pinnedSection = if (pinnedCount() > 0) headerHeight + separatorHeight else 0
             val footerSpace = if (footer.visibility == View.VISIBLE) footerHeight else 0
-            val available = screenHeight - topMargin - bottom - fixedChrome - footerSpace - hintRow - pinnedSection
-            // Every result is bound and the list scrolls within the space left, so nothing is dropped. The
-            // viewport is that exact space: a half-visible last row shows there is more.
-            val maxRows = Ranker.MAX_RESULTS
-            // The Pinned header and hairline scroll with the rows, so they are part of the viewport.
-            val inList = if (pinnedCount() > 0) headerHeight + separatorHeight else 0
-            resultsScroll.maxHeight = maxOf(rowHeight, available + inList)
-            if (resultsView.maxVisible != maxRows) {
-                resultsView.maxVisible = maxRows
-                bindResults()
-            }
+            val available = screenHeight - topMargin - bottom - fixedChrome - footerSpace - hintRow
+            // Everything scrolls within the space left; a half-visible last row shows there is more.
+            resultsScroll.maxHeight = maxOf(rowHeight, available)
             insets
         }
         // Fold/unfold, rotation and DeX resize change the root size without new insets: recompute then.
@@ -418,78 +421,265 @@ class LauncherPanel(
 
     // ---- Search --------------------------------------------------------------------------------
 
-    private fun onQueryChanged(raw: String) {
+    private fun onQueryChanged(text: String) {
         rowMenu.hide()
-        query = TextNormalizer.normalizeQuery(raw)
-        selected = 0
-        rerank()
-    }
-
-    private fun onIndexChanged() {
-        rerank(keepSelection = true)
+        raw = text
+        query = TextNormalizer.normalizeQuery(text)
+        barButton.setImageResource(if (text.isEmpty() && flow == null) R.drawable.ic_settings else R.drawable.ic_close)
+        recompose(keep = false)
     }
 
     /**
-     * @param keepSelection keep the selected index where it is (clamped)
-     * @param follow keep the selection on this entry wherever it lands, or row 0 if it fell off the list
+     * Rank apps, compose every section, bind. [keep] holds the selection on the same row (by key) when
+     * async results (suggestions, contacts, notifications) arrive; otherwise the first usable row is selected.
      */
-    private fun rerank(keepSelection: Boolean = false, follow: AppEntry? = null) {
+    private fun recompose(keep: Boolean) {
+        val keepKey = if (keep) resultsView.resultAt(selected)?.key else null
         Trace.beginSection("ql.rank")
-        val entries = index.awaitSnapshot()
-        Ranker.rank(entries, query, System.currentTimeMillis(), results)
-        Trace.endSection()
-
-        val rows = rowCount()
-        val followed = if (follow != null) results.indexOf(follow) else -1
-        selected = when {
-            rows == 0 -> 0
-            followed >= 0 -> (followed + (if (visibleLink() != null) 1 else 0)).coerceAtMost(resultsView.maxVisible - 1)
-            keepSelection -> selected.coerceIn(0, rows - 1)
-            else -> 0
+        val f = flow
+        val sections: List<Section> = if (f != null) {
+            composer.flow(f, raw)
+        } else {
+            val entries = index.awaitSnapshot()
+            Ranker.rank(entries, query, System.currentTimeMillis(), apps, scores)
+            if (query.isEmpty()) composer.empty(link, apps) else composer.typed(raw, apps, scores)
         }
+        Trace.endSection()
 
         Trace.beginSection("ql.bind")
-        bindResults()
-        emptyView.visibility = if (results.isEmpty() && query.isNotEmpty()) View.VISIBLE else View.GONE
-        updateUsageHint()
-        // The pinned section takes header space away from rows; recompute the row budget when it toggles.
-        val sectioned = pinnedCount() > 0
-        if (sectioned != pinnedSectionShown) {
-            pinnedSectionShown = sectioned
-            ViewCompat.requestApplyInsets(windowRoot)
+        resultsView.bind(sections, -1, iconCallback)
+        val count = resultsView.rowCount
+        var sel = -1
+        if (keepKey != null) {
+            for (i in 0 until count) if (resultsView.resultAt(i)?.key == keepKey) { sel = i; break }
         }
+        if (sel < 0) sel = firstEnabled()
+        selected = sel.coerceAtLeast(0)
+        resultsView.setSelected(selected)
+        emptyView.visibility = if (count == 0 && query.isNotEmpty()) View.VISIBLE else View.GONE
+        updateUsageHint()
         Trace.endSection()
+
+        if (f == null && raw.isNotBlank()) app.suggest.request(raw) { if (active && flow == null) recompose(keep = true) }
+    }
+
+    private fun firstEnabled(): Int {
+        for (i in 0 until resultsView.rowCount) if (resultsView.resultAt(i)?.enabled == true) return i
+        return 0
     }
 
     private fun moveSelection(delta: Int) {
-        val rows = rowCount()
+        val rows = resultsView.rowCount
         if (rows == 0) return
-        val next = (selected + delta).coerceIn(0, minOf(rows, resultsView.maxVisible) - 1)
+        val next = (selected + delta).coerceIn(0, rows - 1)
         if (next == selected) return
         selected = next
         resultsView.setSelected(selected)
     }
 
-    // ---- Pins ----------------------------------------------------------------------------------
+    // ---- Activation ----------------------------------------------------------------------------
 
-    /** The app entry at a combined-list row index, or null for the link row / out of range. */
-    private fun entryAt(row: Int): AppEntry? {
-        val offset = if (visibleLink() != null) 1 else 0
-        return results.getOrNull(row - offset)
+    private fun activateSelected() {
+        resultsView.resultAt(selected)?.let { if (it.enabled) activate(it) }
     }
 
-    /**
-     * Pin or unpin and re-rank so the row moves where it now belongs, keeping the selection on it.
-     * [feedback] is the tapped button for touch; null from the keyboard.
-     */
+    private fun activate(r: Result) {
+        if (launched) return
+        when (val t = r.target) {
+            is Target.LaunchApp -> launch(t.entry)
+            is Target.OpenLink -> openLink(t.url)
+            is Target.OpenSite -> {
+                if (app.prefs.saveHistory) app.history.recordSite(t.url, t.title)
+                done(Browser.open(app, t.url))
+            }
+            is Target.WebSearch -> webSearch(t.query)
+            is Target.OpenNotification -> done(app.notifications.open(t.record))
+            is Target.StartFlow -> startFlow(t)
+            is Target.FlowNext -> flowNext()
+            is Target.FlowSwitchAssistant -> done(app.assistants.ask(t.assistant, input.text.toString().trim()))
+            is Target.PickContact -> pick(t.contact, t.value)
+            is Target.PickAddress -> pick(null, t.value)
+            is Target.AskAssistant -> done(app.assistants.ask(t.assistant, t.prompt))
+            is Target.SendToApp -> done(app.assistants.sendText(t.packageName, t.text))
+            is Target.OpenContact -> done(app.runner.openContact(t.contact))
+            is Target.OpenSetting -> done(app.runner.openSetting(t.setting))
+            is Target.CopyText -> {
+                app.runner.copy(t.text)
+                finished()
+            }
+            is Target.FillQuery -> fill(t.text)
+            is Target.OpenSettings -> openSettings(t.section)
+            is Target.RequestPermission -> openSettings(t.permission)
+            is Target.Run -> done(t.launch())
+            is Target.None -> {}
+        }
+    }
+
+    private fun webSearch(q: String) {
+        if (q.isBlank()) return
+        if (app.prefs.saveHistory) app.history.record(q)
+        done(Browser.open(app, app.prefs.engine.searchUrl(q)))
+    }
+
+    /** The action opened something: close. Otherwise say so and stay. */
+    private fun done(ok: Boolean) {
+        if (ok) finished() else Toast.makeText(app, R.string.error_nothing_opened, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun finished() {
+        launched = true
+        host.dismiss()
+    }
+
+    private fun fill(text: String) {
+        input.setText(text)
+        input.setSelection(input.text.length)
+    }
+
+    private fun openSettings(section: String?) {
+        try {
+            val i = Intent(app, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (section != null) i.putExtra(SettingsActivity.EXTRA_REQUEST, section)
+            app.startActivity(i)
+            finished()
+        } catch (e: RuntimeException) {
+            Log.w(QuickLaunchApp.TAG, "settings start failed", e)
+        }
+    }
+
+    private fun onTrailing(r: Result, button: View) {
+        when (r.trailing) {
+            com.ahmedgeek.quicklaunch.results.Trailing.PIN -> r.entry?.let { togglePin(it, button) }
+            com.ahmedgeek.quicklaunch.results.Trailing.FILL -> fill(r.title.toString() + " ")
+            else -> {}
+        }
+    }
+
+    // ---- Action mode ---------------------------------------------------------------------------
+
+    private fun startFlow(t: Target.StartFlow) {
+        val st = FlowState(t.spec)
+        val firstIsContact = st.current.kind == StepKind.CONTACT_PHONE || st.current.kind == StepKind.CONTACT_EMAIL
+        if (firstIsContact && (t.contact != null || t.address != null)) {
+            st.contact = t.contact
+            st.address = t.address ?: t.value ?: t.contact?.let { firstAddress(it, st.current.kind) }
+            st.step = 1
+        }
+        flow = st
+        if (st.step >= st.spec.steps.size) {
+            finishFlow()
+            return
+        }
+        enterStep(t.text.orEmpty())
+    }
+
+    private fun firstAddress(c: Contact, kind: StepKind): String? =
+        if (kind == StepKind.CONTACT_EMAIL) c.emails.firstOrNull() else c.phones.firstOrNull()?.number
+
+    /** Show the current step: chip, hint, and the text typed for it before (when coming back). */
+    private fun enterStep(text: String) {
+        val st = flow ?: return
+        updateChip()
+        input.hint = st.current.hint
+        if (input.text.toString() == text) onQueryChanged(text) else {
+            input.setText(text)
+            input.setSelection(input.text.length)
+        }
+    }
+
+    private fun updateChip() {
+        val st = flow
+        if (st == null) {
+            chip.visibility = View.GONE
+            input.setHint(R.string.search_hint)
+            return
+        }
+        chip.text = st.chipText()
+        chip.visibility = View.VISIBLE
+    }
+
+    private fun pick(c: Contact?, value: String) {
+        val st = flow ?: return
+        st.contact = c
+        st.address = value
+        advance()
+    }
+
+    private fun flowNext() {
+        val st = flow ?: return
+        when (st.current.kind) {
+            StepKind.CONTACT_PHONE, StepKind.CONTACT_EMAIL -> return // picked from the list instead
+            else -> st.texts[st.current.kind] = input.text.toString().trim()
+        }
+        advance()
+    }
+
+    private fun advance() {
+        val st = flow ?: return
+        if (st.isLast) {
+            finishFlow()
+            return
+        }
+        st.step++
+        enterStep(st.texts[st.current.kind].orEmpty())
+    }
+
+    /** Backspace on an empty box: back one step, or out of the action from its first step. */
+    private fun flowBack() {
+        val st = flow ?: return
+        if (st.step == 0) {
+            cancelFlow()
+            return
+        }
+        st.step--
+        val kind = st.current.kind
+        if (kind == StepKind.CONTACT_PHONE || kind == StepKind.CONTACT_EMAIL) {
+            val name = st.contact?.name ?: st.address.orEmpty()
+            st.contact = null
+            st.address = null
+            enterStep(name)
+        } else {
+            enterStep(st.texts[kind].orEmpty())
+        }
+    }
+
+    private fun cancelFlow() {
+        if (flow == null) return
+        flow = null
+        updateChip()
+        if (input.text.isNotEmpty()) input.setText("") else onQueryChanged("")
+    }
+
+    private fun finishFlow() {
+        val st = flow ?: return
+        val runner = app.runner
+        val t = st.texts
+        val ok = when (st.spec.type) {
+            FlowType.MESSAGE -> st.address?.let { runner.message(it, t[StepKind.TEXT].orEmpty()) } ?: false
+            FlowType.CALL -> st.address?.let { runner.call(it) } ?: false
+            FlowType.EMAIL -> st.address?.let { runner.email(it, t[StepKind.SUBJECT].orEmpty(), t[StepKind.TEXT].orEmpty()) } ?: false
+            FlowType.EVENT -> runner.event(TimeParser.parseEvent(t[StepKind.EVENT].orEmpty(), LocalDateTime.now()))
+            FlowType.TIMER -> TimeParser.parseDuration(t[StepKind.TIMER].orEmpty())?.let { runner.timer(it, null) } ?: false
+            FlowType.ALARM -> TimeParser.parseAlarm(t[StepKind.ALARM].orEmpty())?.let { runner.alarm(it) } ?: false
+            FlowType.NOTE -> runner.note(t[StepKind.TEXT].orEmpty())
+            FlowType.NAVIGATE -> runner.navigate(t[StepKind.PLACE].orEmpty())
+            FlowType.ASK -> app.assistants.ask(st.spec.assistant!!, t[StepKind.PROMPT].orEmpty())
+            FlowType.APP_SEARCH -> runner.appSearch(st.spec.appSearch!!, t[StepKind.APP_QUERY].orEmpty())
+            FlowType.SEND_TO_APP -> app.assistants.sendText(st.spec.packageName!!, t[StepKind.TEXT].orEmpty())
+        }
+        if (ok) finished() else Toast.makeText(app, R.string.error_nothing_opened, Toast.LENGTH_SHORT).show()
+    }
+
+    // ---- Pins ----------------------------------------------------------------------------------
+
+    /** Pin or unpin and re-rank so the row moves where it now belongs, keeping the selection on it. */
     private fun togglePin(entry: AppEntry, feedback: View?) {
         if (launched) return
         val pinned = index.togglePin(entry)
         feedback?.performHapticFeedback(
             if (pinned) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK,
         )
-        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "pin ${entry.key} -> $pinned")
-        rerank(follow = entry)
+        recompose(keep = true)
     }
 
     // ---- Keys ----------------------------------------------------------------------------------
@@ -499,7 +689,11 @@ class LauncherPanel(
         val down = event.action == KeyEvent.ACTION_DOWN
         when (event.keyCode) {
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                if (down && event.repeatCount == 0) launchSelected()
+                if (down && event.repeatCount == 0) activateSelected()
+                return true
+            }
+            KeyEvent.KEYCODE_DEL -> if (flow != null && input.text.isEmpty()) {
+                if (down && event.repeatCount == 0) flowBack()
                 return true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -515,7 +709,13 @@ class LauncherPanel(
                 return true
             }
             KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> {
-                if (down) if (rowMenu.isShowing) rowMenu.hide() else host.dismiss()
+                if (down) {
+                    when {
+                        rowMenu.isShowing -> rowMenu.hide()
+                        flow != null -> cancelFlow()
+                        else -> host.dismiss()
+                    }
+                }
                 return true
             }
             KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_J -> if (event.isCtrlPressed) {
@@ -527,12 +727,13 @@ class LauncherPanel(
                 return true
             }
             KeyEvent.KEYCODE_D -> if (event.isCtrlPressed) {
-                if (down && event.repeatCount == 0) entryAt(selected)?.let { togglePin(it, null) }
+                if (down && event.repeatCount == 0) resultsView.resultAt(selected)?.entry?.let { togglePin(it, null) }
                 return true
             }
             in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> if (event.isCtrlPressed) {
-                // Direct launch of row N. Pins keep the top rows stable, so this is a one-chord launch.
-                if (down && event.repeatCount == 0) launchRow(event.keyCode - KeyEvent.KEYCODE_1)
+                if (down && event.repeatCount == 0) {
+                    resultsView.resultAt(event.keyCode - KeyEvent.KEYCODE_1)?.let { if (it.enabled) activate(it) }
+                }
                 return true
             }
         }
@@ -540,6 +741,72 @@ class LauncherPanel(
     }
 
     // ---- Long-press menu -----------------------------------------------------------------------
+
+    private fun showMenu(r: Result, row: View) {
+        val items = ArrayList<RowMenu.Item>(4)
+        val t = r.target
+        val entry = r.entry
+        when {
+            entry != null -> {
+                items.add(RowMenu.Item(R.drawable.ic_info, res.getString(R.string.menu_app_info)) { showAppInfo(entry) })
+                if (app.homeShortcuts.canAdd(entry)) {
+                    items.add(RowMenu.Item(R.drawable.ic_add_home, res.getString(R.string.menu_add_home)) { addToHome(entry) })
+                }
+                val pinned = entry.pinOrder >= 0
+                items.add(RowMenu.Item(if (pinned) R.drawable.ic_pin else R.drawable.ic_pin_outline, res.getString(if (pinned) R.string.unpin else R.string.pin)) {
+                    togglePin(entry, null)
+                })
+            }
+            t is Target.OpenNotification -> {
+                items.add(RowMenu.Item(R.drawable.ic_open, "Open") { activate(r) })
+                items.add(RowMenu.Item(R.drawable.ic_apps, "Open app") {
+                    done(app.runner.start(app.packageManager.getLaunchIntentForPackage(t.record.packageName) ?: Intent()))
+                })
+                if (!t.record.removed) {
+                    items.add(RowMenu.Item(R.drawable.ic_delete, "Dismiss notification") {
+                        app.notifications.dismiss(t.record)
+                    })
+                }
+            }
+            t is Target.WebSearch -> {
+                val isHistory = (r.icon as? IconSpec.Glyph)?.res == R.drawable.ic_history
+                items.add(RowMenu.Item(R.drawable.ic_search, "Search ${app.prefs.engine.label}") { activate(r) })
+                items.add(RowMenu.Item(R.drawable.ic_fill, "Edit in search box") { fill(t.query + " ") })
+                if (isHistory) items.add(RowMenu.Item(R.drawable.ic_delete, "Remove from history") {
+                    app.history.forget(t.query, null)
+                    recompose(keep = false)
+                })
+            }
+            t is Target.OpenSite -> {
+                items.add(RowMenu.Item(R.drawable.ic_globe, "Open in browser") { activate(r) })
+                items.add(RowMenu.Item(R.drawable.ic_open, "Open in app") { openLink(t.url) })
+                items.add(RowMenu.Item(R.drawable.ic_copy, "Copy link") { app.runner.copy(t.url) })
+                if ((r.icon as? IconSpec.Glyph)?.res == R.drawable.ic_history) {
+                    items.add(RowMenu.Item(R.drawable.ic_delete, "Remove from history") {
+                        app.history.forget(r.title.toString(), t.url)
+                        recompose(keep = false)
+                    })
+                }
+            }
+            t is Target.OpenContact -> {
+                val c = t.contact
+                c.phones.firstOrNull()?.let { p ->
+                    items.add(RowMenu.Item(R.drawable.ic_call, "Call ${p.label.lowercase()}") { done(app.runner.call(p.number)) })
+                    items.add(RowMenu.Item(R.drawable.ic_message, "Message") {
+                        startFlow(Target.StartFlow(com.ahmedgeek.quicklaunch.actions.Flows.message(), c, value = p.number))
+                    })
+                }
+                c.emails.firstOrNull()?.let { e ->
+                    items.add(RowMenu.Item(R.drawable.ic_email, "Email") {
+                        startFlow(Target.StartFlow(com.ahmedgeek.quicklaunch.actions.Flows.email(), c, value = e))
+                    })
+                }
+                items.add(RowMenu.Item(R.drawable.ic_person, "Open contact") { activate(r) })
+            }
+            t is Target.CopyText -> items.add(RowMenu.Item(R.drawable.ic_copy, "Copy") { activate(r) })
+        }
+        if (items.isNotEmpty()) rowMenu.show(r.title, items, row)
+    }
 
     /** The system App info screen for the app, then close the panel. */
     private fun showAppInfo(entry: AppEntry) {
@@ -549,18 +816,16 @@ class LauncherPanel(
             Toast.makeText(app, R.string.error_not_available, Toast.LENGTH_SHORT).show()
             return
         }
-        launched = true
-        host.dismiss()
+        finished()
     }
 
     /** Ask the home app to pin a shortcut to the app. It shows its own confirmation, so the panel closes first. */
     private fun addToHome(entry: AppEntry) {
         if (launched) return
-        launched = true
         app.homeShortcuts.add(entry) { ok ->
             if (!ok) Toast.makeText(app, R.string.menu_add_home_failed, Toast.LENGTH_SHORT).show()
         }
-        host.dismiss()
+        finished()
     }
 
     // ---- Drag to split screen ------------------------------------------------------------------
@@ -583,7 +848,6 @@ class LauncherPanel(
             Log.w(QuickLaunchApp.TAG, "startDragAndDrop refused for ${entry.key}")
             return false
         }
-        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "drag started for ${entry.key}")
         dragging = true
         host.onDragStarted()
         // Safety net: if the system never reports the end of the drag, never leave an invisible window behind.
@@ -599,19 +863,6 @@ class LauncherPanel(
     }
 
     // ---- Launch --------------------------------------------------------------------------------
-
-    private fun launchSelected() = launchRow(selected)
-
-    /** Launch whatever sits at a combined-list row index: the link row or an app. Ignores rows not on screen. */
-    private fun launchRow(row: Int) {
-        if (row < 0 || row >= minOf(rowCount(), resultsView.maxVisible)) return
-        val url = visibleLink()
-        if (url != null && row == 0) {
-            openLink(url)
-            return
-        }
-        launch(entryAt(row) ?: return)
-    }
 
     private fun launch(entry: AppEntry) {
         if (launched) return

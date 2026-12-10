@@ -19,26 +19,75 @@
         android:elevation="@dimen/card_elevation"
         android:orientation="vertical">
 
-        <EditText
-            android:id="@+id/input"
+        <!-- Search bar: glyph, the action chip while an action is being filled in, the input, settings. -->
+        <LinearLayout
+            android:id="@+id/search_bar"
             android:layout_width="match_parent"
             android:layout_height="@dimen/input_height"
-            android:background="@null"
-            android:drawableStart="@drawable/ic_search"
-            android:drawablePadding="14dp"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
             android:gravity="center_vertical"
-            android:hint="@string/search_hint"
-            android:textColorHint="@color/text_hint"
-            android:textColor="@color/text_primary"
-            android:textCursorDrawable="@null"
-            android:textSize="20sp"
-            android:inputType="text|textNoSuggestions"
-            android:imeOptions="actionGo|flagNoExtractUi|flagNoFullscreen"
-            android:importantForAutofill="no"
-            android:maxLines="1"
-            android:singleLine="true" />
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="6dp">
+
+            <ImageView
+                android:id="@+id/search_glyph"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_search"
+                android:tint="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/chip"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="12dp"
+                android:background="@drawable/bg_chip"
+                android:drawableEnd="@drawable/ic_close_small"
+                android:drawablePadding="4dp"
+                android:drawableTint="@color/text_secondary"
+                android:ellipsize="end"
+                android:gravity="center_vertical"
+                android:maxLines="1"
+                android:maxWidth="200dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <EditText
+                android:id="@+id/input"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:background="@null"
+                android:gravity="center_vertical"
+                android:hint="@string/search_hint"
+                android:textColorHint="@color/text_hint"
+                android:textColor="@color/text_primary"
+                android:textCursorDrawable="@null"
+                android:textSize="20sp"
+                android:inputType="text|textNoSuggestions"
+                android:imeOptions="actionGo|flagNoExtractUi|flagNoFullscreen"
+                android:importantForAutofill="no"
+                android:maxLines="1"
+                android:singleLine="true" />
+
+            <ImageView
+                android:id="@+id/bar_button"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_dismiss"
+                android:clickable="true"
+                android:contentDescription="@string/settings_title"
+                android:focusable="false"
+                android:padding="11dp"
+                android:src="@drawable/ic_settings"
+                android:tint="@color/text_hint" />
+        </LinearLayout>
 
         <View
             android:id="@+id/divider"

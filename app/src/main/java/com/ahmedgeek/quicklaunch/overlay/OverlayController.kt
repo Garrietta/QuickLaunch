@@ -51,11 +51,11 @@ class OverlayController(private val app: QuickLaunchApp) {
      * foreground app hides non-system overlays (Settings, secure screens): the overlay is gone by then
      * and the caller should fall back to the activity host.
      */
-    fun show(onOutcome: (Boolean) -> Unit) {
+    fun show(initialQuery: String? = null, onOutcome: (Boolean) -> Unit) {
         val existing = root
         if (existing != null) {
             if (existing.alpha == 0f) setPassThrough(false) // recover from an interrupted drag
-            panel?.onShown()
+            panel?.onShown(initialQuery)
             onOutcome(true)
             return
         }
@@ -124,7 +124,7 @@ class OverlayController(private val app: QuickLaunchApp) {
             )
             receiverRegistered = true
         }
-        newPanel.onShown()
+        newPanel.onShown(initialQuery)
         if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) {
             newRoot.post {
                 Log.d(QuickLaunchApp.TAG, "overlay first frame ${android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms after process start")

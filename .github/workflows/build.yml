@@ -2,11 +2,19 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, finder-search]
   pull_request:
+  workflow_dispatch:
+  # Keeps the cached signing key from expiring (GitHub drops caches unused for 7 days).
+  schedule:
+    - cron: '23 7 */5 * *'
+
+permissions:
+  contents: write
 
 jobs:
   build:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,8 +23,67 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+
+      # One signing key for every build, so each APK installs over the previous one.
+      # Preferred: a repository secret SIGNING_KEYSTORE_B64 (base64 of a .jks) plus SIGNING_KEYSTORE_PASSWORD.
+      # Otherwise the key is generated once and kept in the Actions cache.
+      - name: Restore signing key
+        id: key
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/ql-signing
+          key: ql-signing-key-v1
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p ~/ql-signing
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/ql-signing/release.jks
+            echo "${KEYSTORE_PASSWORD:-quicklaunch}" > ~/ql-signing/password
+          elif [ ! -f ~/ql-signing/release.jks ]; then
+            echo "::warning::No saved signing key: generating a new one. Uninstall the old build once before installing this one."
+            PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore ~/ql-signing/release.jks -storepass "$PASS" -keypass "$PASS" \
+              -alias quicklaunch -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Quick Launch"
+            echo "$PASS" > ~/ql-signing/password
+          fi
+          echo "QL_KEYSTORE=$HOME/ql-signing/release.jks" >> "$GITHUB_ENV"
+          echo "QL_KEYSTORE_PASSWORD=$(cat ~/ql-signing/password)" >> "$GITHUB_ENV"
+      - name: Save signing key
+        if: steps.key.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/ql-signing
+          key: ql-signing-key-v1
+
       - run: ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk QuickLaunch.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: app-release-unsigned-key
-          path: app/build/outputs/apk/release/app-release.apk
+          name: QuickLaunch-apk
+          path: QuickLaunch.apk
+
+      # Every push to main replaces the "latest" release, so the phone can always grab
+      # github.com/<owner>/QuickLaunch/releases/latest/download/QuickLaunch.apk
+      - name: Publish latest release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="2.0.${GITHUB_RUN_NUMBER}"
+          NOTES="Build ${VERSION} from ${GITHUB_SHA::7}: $(git log -1 --pretty=%s)"
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest QuickLaunch.apk --title "Quick Launch ${VERSION}" --notes "$NOTES" --latest
+
+  keep-key-alive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/ql-signing
+          key: ql-signing-key-v1

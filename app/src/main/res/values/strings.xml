@@ -1,11 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Quick Launch</string>
-    <string name="search_hint">Search apps</string>
-    <string name="no_results">No matching apps</string>
+    <string name="search_hint">Search apps, web and actions</string>
+    <string name="no_results">No results</string>
     <string name="error_not_available">App not available</string>
     <string name="error_work_paused">Work profile is paused</string>
     <string name="error_no_browser">No app can open this link</string>
+    <string name="error_nothing_opened">Couldn’t open that</string>
+    <string name="fill_query">Edit in search box</string>
+    <string name="settings_title">Quick Launch settings</string>
+    <string name="share_label">Search with Quick Launch</string>
+    <string name="notification_listener_label">Quick Launch notification search</string>
+    <string name="widget_label">Quick Launch search bar</string>
+    <string name="widget_description">Search apps, the web, notifications and actions from your Home screen</string>
+    <string name="widget_hint">Search</string>
+    <string name="widget_ask">Ask an assistant</string>
+    <string name="action_sms_sent">Message sent</string>
+    <string name="action_timer_started">Timer started: %1$s</string>
+    <string name="action_alarm_set">Alarm set for %1$s</string>
 
     <!-- Pinned apps: toggle on the highlighted row, section header on the empty-query list. -->
     <string name="pin">Pin</string>

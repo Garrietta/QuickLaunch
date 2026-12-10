@@ -17,4 +17,9 @@
     <color name="icon_placeholder">#E5E5EA</color>
     <color name="cursor">#1C1C1E</color>
     <color name="transparent">#00000000</color>
+    <color name="chip">#0F000000</color>
+    <color name="widget_bar">#F2FFFFFF</color>
+    <color name="settings_bg">#F2F2F7</color>
+    <color name="settings_card">#FFFFFF</color>
+    <color name="accent">#1C6EF2</color>
 </resources>

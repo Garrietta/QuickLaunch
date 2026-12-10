@@ -29,7 +29,7 @@ class LaunchActivity : Activity(), LauncherPanel.Host {
         setContentView(R.layout.activity_launch)
         panel = LauncherPanel(QuickLaunchApp.get(this), findViewById(R.id.root), this)
         offerInstantMode()
-        panel.onShown()
+        panel.onShown(intent?.getStringExtra(EntryActivity.EXTRA_QUERY))
     }
 
     private fun setupWindow() {
@@ -75,7 +75,7 @@ class LaunchActivity : Activity(), LauncherPanel.Host {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         imeShownOnce = false
-        panel.onShown()
+        panel.onShown(intent?.getStringExtra(EntryActivity.EXTRA_QUERY))
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

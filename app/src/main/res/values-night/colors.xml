@@ -16,4 +16,9 @@
     <color name="keycap_border">#1FFFFFFF</color>
     <color name="icon_placeholder">#2C2C2E</color>
     <color name="cursor">#F2F2F7</color>
+    <color name="chip">#1FFFFFFF</color>
+    <color name="widget_bar">#E62A2A2D</color>
+    <color name="settings_bg">#000000</color>
+    <color name="settings_card">#1C1C1E</color>
+    <color name="accent">#5E9BFF</color>
 </resources>

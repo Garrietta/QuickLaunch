@@ -14,19 +14,31 @@ val keystoreProps = Properties().apply {
 }
 val hasUploadKey = keystoreProps.containsKey("storeFile")
 
+// CI signing (GitHub Actions): a stable key kept by the workflow, so each build installs over the last.
+val ciKeystore: String? = System.getenv("QL_KEYSTORE")?.takeIf { file(it).exists() }
+
 android {
     namespace = "com.ahmedgeek.quicklaunch"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.ahmedgeek.quicklaunch"
+        // Own application id, so this fork installs next to (and never collides with) the original.
+        applicationId = "com.garrietta.quicklaunch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.0.0"
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0) + 100
+        versionName = "2.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "dev")
     }
 
     signingConfigs {
+        if (ciKeystore != null) {
+            create("ci") {
+                storeFile = file(ciKeystore!!)
+                storePassword = System.getenv("QL_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("QL_KEY_ALIAS") ?: "quicklaunch"
+                keyPassword = System.getenv("QL_KEYSTORE_PASSWORD")
+            }
+        }
         if (hasUploadKey) {
             create("upload") {
                 storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
@@ -42,7 +54,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = if (hasUploadKey) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
+            signingConfig = when {
+                ciKeystore != null -> signingConfigs.getByName("ci")
+                hasUploadKey -> signingConfigs.getByName("upload")
+                else -> signingConfigs.getByName("debug")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"

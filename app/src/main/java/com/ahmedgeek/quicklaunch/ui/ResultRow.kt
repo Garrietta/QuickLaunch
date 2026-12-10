@@ -8,93 +8,112 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.ahmedgeek.quicklaunch.R
-import com.ahmedgeek.quicklaunch.clipboard.LinkDetector
-import com.ahmedgeek.quicklaunch.index.AppEntry
+import com.ahmedgeek.quicklaunch.results.IconSpec
+import com.ahmedgeek.quicklaunch.results.Result
+import com.ahmedgeek.quicklaunch.results.Trailing
 
-/** View holder over row_result.xml. Binding does only setText/setImageBitmap; never decodes or draws. */
+/** View holder over row_result.xml. Binding does only setText/setImage*; never decodes or draws. */
 class ResultRow(val view: View, private val placeholder: Drawable) {
     private val icon: ImageView = view.findViewById(R.id.icon)
     private val label: TextView = view.findViewById(R.id.label)
+    private val subtitle: TextView = view.findViewById(R.id.subtitle)
     private val badge: TextView = view.findViewById(R.id.badge)
     private val enter: View = view.findViewById(R.id.enter)
-    val pin: ImageView = view.findViewById(R.id.pin)
+    /** Trailing button: pin toggle on the selected app row, "fill the search box" arrow on suggestions. */
+    val trailing: ImageView = view.findViewById(R.id.pin)
     private val pinFilled: Drawable = ContextCompat.getDrawable(view.context, R.drawable.ic_pin)!!
     private val pinOutline: Drawable = ContextCompat.getDrawable(view.context, R.drawable.ic_pin_outline)!!
+    private val fill: Drawable = ContextCompat.getDrawable(view.context, R.drawable.ic_fill)!!
     private var selected = false
 
     private val glyphPadding = (view.resources.displayMetrics.density * 9f + 0.5f).toInt()
     private val glyphTint = ColorStateList.valueOf(ContextCompat.getColor(view.context, R.color.text_secondary))
 
-    var entry: AppEntry? = null
+    var result: Result? = null
         private set
 
-    /** The clipboard URL this row opens, when it is the link row rather than an app. */
-    var link: String? = null
-        private set
+    /** Icon cache key for this row: the app key, or the result key for everything else. */
+    val iconKey: String? get() = view.tag as? String
 
-    fun bind(e: AppEntry, bitmap: Bitmap?) {
-        entry = e
-        link = null
-        view.tag = e.key
-        setGlyphMode(false)
-        label.text = e.label
-        label.alpha = if (e.paused) 0.45f else 1f
-        if (e.isWork) {
-            badge.text = if (e.paused) "work · paused" else "work"
-            badge.visibility = View.VISIBLE
+    fun bind(r: Result, bitmap: Bitmap?) {
+        result = r
+        view.tag = r.key
+        label.text = r.title
+        val disabled = !r.enabled
+        val paused = r.entry?.paused == true
+        label.alpha = if (paused || disabled) 0.55f else 1f
+        if (r.subtitle.isNullOrEmpty()) {
+            subtitle.visibility = View.GONE
         } else {
+            subtitle.text = r.subtitle
+            subtitle.visibility = View.VISIBLE
+        }
+        if (r.badge.isNullOrEmpty()) {
             badge.visibility = View.GONE
+        } else {
+            badge.text = r.badge
+            badge.visibility = View.VISIBLE
         }
         setIcon(bitmap)
-        applyPin()
+        applyTrailing()
         view.visibility = View.VISIBLE
-    }
-
-    /**
-     * The pin button lives on the selected app row only. It is never hidden via visibility, so the
-     * layout is stable; alpha and clickability flip together, and the drawable swap is draw-only.
-     */
-    private fun applyPin() {
-        val e = entry
-        val show = e != null && selected
-        pin.alpha = if (show) 1f else 0f
-        pin.isClickable = show // idle rows: taps fall through to the row and launch it
-        if (e == null) return
-        val pinned = e.pinOrder >= 0
-        pin.setImageDrawable(if (pinned) pinFilled else pinOutline)
-        pin.contentDescription = view.resources.getText(if (pinned) R.string.unpin else R.string.pin)
     }
 
     fun setIcon(bitmap: Bitmap?) {
-        when {
-            bitmap != null -> {
-                setGlyphMode(false)
-                icon.setImageBitmap(bitmap)
+        val r = result
+        if (bitmap != null) {
+            setGlyphMode(false)
+            icon.setImageBitmap(bitmap)
+        } else {
+            when (val spec = r?.icon) {
+                is IconSpec.App, null -> {
+                    setGlyphMode(false)
+                    icon.setImageDrawable(placeholder)
+                }
+                is IconSpec.Glyph -> glyph(spec.res)
+                is IconSpec.Package -> glyph(spec.fallback)
+                is IconSpec.Favicon -> glyph(R.drawable.ic_globe)
+                is IconSpec.Person -> glyph(R.drawable.ic_person)
+                is IconSpec.LinkHandler -> glyph(R.drawable.ic_link)
             }
-            link != null -> {
-                setGlyphMode(true)
-                icon.setImageResource(R.drawable.ic_link)
-            }
-            else -> icon.setImageDrawable(placeholder)
         }
-        icon.alpha = if (entry?.paused == true) 0.45f else 1f
+        icon.alpha = if (r?.entry?.paused == true) 0.45f else 1f
+    }
+
+    private fun glyph(res: Int) {
+        setGlyphMode(true)
+        icon.setImageResource(res)
     }
 
     /**
-     * Clipboard link row: the handler app's icon when known (the default browser, usually), otherwise
-     * a tinted link glyph in a placeholder tile; the URL as label, "Open link" as badge.
+     * The pin lives on the selected app row only; the fill arrow on every suggestion row. The button is
+     * never hidden via visibility, so the layout is stable; alpha and clickability flip together.
      */
-    fun bindLink(url: String, bitmap: Bitmap?) {
-        entry = null
-        link = url
-        view.tag = linkKey(url)
-        setIcon(bitmap)
-        label.text = LinkDetector.display(url)
-        label.alpha = 1f
-        badge.setText(R.string.link_open)
-        badge.visibility = View.VISIBLE
-        applyPin()
-        view.visibility = View.VISIBLE
+    private fun applyTrailing() {
+        val r = result
+        when (r?.trailing) {
+            Trailing.PIN -> {
+                val e = r.entry
+                val show = e != null && selected
+                trailing.alpha = if (show) 1f else 0f
+                trailing.isClickable = show // idle rows: taps fall through to the row and launch it
+                if (e != null) {
+                    val pinned = e.pinOrder >= 0
+                    trailing.setImageDrawable(if (pinned) pinFilled else pinOutline)
+                    trailing.contentDescription = view.resources.getText(if (pinned) R.string.unpin else R.string.pin)
+                }
+            }
+            Trailing.FILL -> {
+                trailing.alpha = 0.8f
+                trailing.isClickable = true
+                trailing.setImageDrawable(fill)
+                trailing.contentDescription = view.resources.getText(R.string.fill_query)
+            }
+            else -> {
+                trailing.alpha = 0f
+                trailing.isClickable = false
+            }
+        }
     }
 
     /** App icons are full-bleed bitmaps; glyphs sit tinted inside the placeholder tile like the setup rows. */
@@ -110,26 +129,19 @@ class ResultRow(val view: View, private val placeholder: Drawable) {
         }
     }
 
-    fun hide() {
-        entry = null
-        link = null
+    fun unbind() {
+        result = null
         view.tag = null
-        view.visibility = View.GONE
         view.isSelected = false
         selected = false
         enter.visibility = View.INVISIBLE
-        applyPin()
+        applyTrailing()
     }
 
     fun setSelected(selected: Boolean) {
         this.selected = selected
         view.isSelected = selected
         enter.visibility = if (selected) View.VISIBLE else View.INVISIBLE
-        applyPin()
-    }
-
-    companion object {
-        /** Row tag and icon-cache key for a link. App keys start with a user serial, so no collision. */
-        fun linkKey(url: String): String = "link|$url"
+        applyTrailing()
     }
 }

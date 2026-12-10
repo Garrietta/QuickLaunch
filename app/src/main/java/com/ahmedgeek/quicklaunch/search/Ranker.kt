@@ -25,10 +25,18 @@ object Ranker {
     const val PIN_BOOST = 120
 
     /**
+     * Scores at or above this come from a real name match (exact, prefix, word prefix, initials);
+     * below it only substring or fuzzy matched. Initials start at 3000 minus a length penalty, and
+     * substring tops out at 2000 plus the largest boosts, so the gap is clean.
+     */
+    const val STRONG = 2600
+
+    /**
      * @param query already normalized via [TextNormalizer.normalizeQuery]
      * @param out cleared and filled with at most [MAX_RESULTS] entries, best first
+     * @param scores when given (size >= [MAX_RESULTS]), receives the score of each entry in [out]
      */
-    fun rank(entries: List<AppEntry>, query: String, now: Long, out: MutableList<AppEntry>) {
+    fun rank(entries: List<AppEntry>, query: String, now: Long, out: MutableList<AppEntry>, scores: IntArray? = null) {
         out.clear()
         val topScore = IntArray(MAX_RESULTS)
         val top = arrayOfNulls<AppEntry>(MAX_RESULTS)
@@ -53,7 +61,10 @@ object Ranker {
             top[pos] = e
             if (size < MAX_RESULTS) size++
         }
-        for (i in 0 until size) out.add(top[i]!!)
+        for (i in 0 until size) {
+            out.add(top[i]!!)
+            if (scores != null) scores[i] = topScore[i]
+        }
     }
 
     /** True when (score, e) should rank above (otherScore, other). */

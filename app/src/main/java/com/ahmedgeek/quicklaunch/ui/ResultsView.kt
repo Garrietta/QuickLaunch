@@ -12,87 +12,68 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.ahmedgeek.quicklaunch.R
-import com.ahmedgeek.quicklaunch.index.AppEntry
-import com.ahmedgeek.quicklaunch.search.Ranker
+import com.ahmedgeek.quicklaunch.results.IconSpec
+import com.ahmedgeek.quicklaunch.results.Result
+import com.ahmedgeek.quicklaunch.results.Section
 
 /**
- * Fixed pool of pre-inflated rows. No adapter, no recycling, no animations: results are capped at
- * [Ranker.MAX_RESULTS] and always fit on screen, so toggling visibility is the cheapest possible list.
- *
- * Row 0 can hold a clipboard link instead of an app; app results then start at row 1. Selection
- * indices are over the combined list, so the host never has to know which rows are which.
- *
- * On the empty query, pinned apps form their own section: a "Pinned" header above them and a
- * hairline below, both plain child views that are re-inserted at the right child index only when
- * the boundary moves (pins change rarely; typing hides the section entirely).
+ * The result list: section headers and rows from small pools, no adapter, no animations. Rows are
+ * re-bound in place on every keystroke; children are only re-added when the sequence of headers and
+ * rows changes shape. Selection is an index over the rows (headers are not selectable).
  */
 class ResultsView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : LinearLayout(context, attrs) {
 
-    private val rows: Array<ResultRow>
-    private val pinnedHeader: TextView
-    private val separator: View
+    private val inflater = LayoutInflater.from(context)
+    private val placeholder = ContextCompat.getDrawable(context, R.drawable.bg_icon_placeholder)!!
+    private val rowPool = ArrayList<ResultRow>()
+    private val headerPool = ArrayList<TextView>()
+    /** Rows currently bound, in display order. */
+    private val bound = ArrayList<ResultRow>()
+    private val desired = ArrayList<View>()
     private var selectedIndex = -1
-    /** Rows currently visible: the link row (if any) plus bound app results. */
-    private var boundCount = 0
 
     var iconLoader: IconLoader? = null
-    var onRowClick: ((AppEntry) -> Unit)? = null
-    var onLinkClick: ((String) -> Unit)? = null
+    var onRowClick: ((Result) -> Unit)? = null
     /** Long press fired, finger still down: show the row's context menu. */
-    var onRowLongPress: ((AppEntry, View) -> Unit)? = null
-    /** Moved after the long press while still held: return true if a drag was started for this entry. */
-    var onRowDrag: ((AppEntry, View) -> Boolean)? = null
-    /** Tap on a row's pin button; the view is passed for haptic feedback. */
-    var onPinClick: ((AppEntry, android.view.View) -> Unit)? = null
-
-    /** Rows that fit on screen; recomputed from window insets. */
-    var maxVisible: Int = Ranker.MAX_RESULTS
+    var onRowLongPress: ((Result, View) -> Unit)? = null
+    /** Moved after the long press while still held: return true if a drag was started. */
+    var onRowDrag: ((Result, View) -> Boolean)? = null
+    /** Tap on a row's trailing button (pin or fill); the view is passed for haptic feedback. */
+    var onTrailingClick: ((Result, View) -> Unit)? = null
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
-    private fun moved(ev: MotionEvent, downX: Float, downY: Float): Boolean =
-        Math.abs(ev.x - downX) > touchSlop || Math.abs(ev.y - downY) > touchSlop
+    val rowCount: Int get() = bound.size
+
+    fun resultAt(index: Int): Result? = bound.getOrNull(index)?.result
 
     init {
         orientation = VERTICAL
-        val inflater = LayoutInflater.from(context)
-        val placeholder = ContextCompat.getDrawable(context, R.drawable.bg_icon_placeholder)!!
-        // One spare row so a clipboard link never displaces the full set of app results.
-        rows = Array(Ranker.MAX_RESULTS + 1) { i ->
+    }
+
+    private fun row(i: Int): ResultRow {
+        while (rowPool.size <= i) {
             val v = inflater.inflate(R.layout.row_result, this, false)
-            addView(v)
             val row = ResultRow(v, placeholder)
-            v.setOnClickListener {
-                row.entry?.let { e -> onRowClick?.invoke(e) }
-                row.link?.let { url -> onLinkClick?.invoke(url) }
-            }
+            v.setOnClickListener { row.result?.let { r -> if (r.enabled) onRowClick?.invoke(r) } }
             installLongPress(v, row)
-            // While clickable, the pin owns its touches, so a long press on it never arms the row.
-            // It must not be long-clickable on its own: that would make the hidden pin eat taps too.
-            row.pin.setOnClickListener { row.entry?.let { e -> onPinClick?.invoke(e, row.pin) } }
-            row.hide()
-            row
+            row.trailing.setOnClickListener { row.result?.let { r -> onTrailingClick?.invoke(r, row.trailing) } }
+            rowPool.add(row)
         }
-        pinnedHeader = inflater.inflate(R.layout.section_header, this, false) as TextView
-        pinnedHeader.setText(R.string.pinned_header)
-        pinnedHeader.visibility = GONE
-        addView(pinnedHeader, 0)
-        separator = inflater.inflate(R.layout.section_separator, this, false)
-        separator.visibility = GONE
-        addView(separator, 1)
+        return rowPool[i]
+    }
+
+    private fun header(i: Int): TextView {
+        while (headerPool.size <= i) headerPool.add(inflater.inflate(R.layout.section_header, this, false) as TextView)
+        return headerPool[i]
     }
 
     /**
-     * The long press opens the context menu at once via [onRowLongPress], the way a home screen icon
-     * does, and keeps the row armed while the finger is still down. Move past the touch slop from there
-     * and the row starts a system drag via [onRowDrag] (the host closes the menu first); lift and the
-     * menu simply stays open.
-     *
-     * The touch listener only watches for movement after the long press and always returns false, so
-     * the view's own click, long-click and accessibility handling run untouched.
+     * The long press opens the context menu at once and keeps the row armed while the finger is down.
+     * Move past the touch slop from there and an app row starts a system drag (split screen).
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun installLongPress(v: View, row: ResultRow) {
@@ -100,11 +81,11 @@ class ResultsView @JvmOverloads constructor(
         var downX = 0f
         var downY = 0f
         v.setOnLongClickListener {
-            val e = row.entry ?: return@setOnLongClickListener false
+            val r = row.result ?: return@setOnLongClickListener false
             armed = true
             v.parent?.requestDisallowInterceptTouchEvent(true)
-            onRowLongPress?.invoke(e, v)
-            true // the view gives the long-press haptic itself when the listener consumes it
+            onRowLongPress?.invoke(r, v)
+            true
         }
         v.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
@@ -113,9 +94,9 @@ class ResultsView @JvmOverloads constructor(
                     downX = ev.x
                     downY = ev.y
                 }
-                MotionEvent.ACTION_MOVE -> if (armed && moved(ev, downX, downY)) {
+                MotionEvent.ACTION_MOVE -> if (armed && (Math.abs(ev.x - downX) > touchSlop || Math.abs(ev.y - downY) > touchSlop)) {
                     armed = false
-                    row.entry?.let { e -> onRowDrag?.invoke(e, v) }
+                    row.result?.let { r -> if (r.entry != null) onRowDrag?.invoke(r, v) }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> armed = false
             }
@@ -123,83 +104,74 @@ class ResultsView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * @param link clipboard URL shown as the first row, or null
-     * @param pinned how many leading [results] form the pinned section; 0 hides the section
-     * @param selected index over the combined list (link row first when present)
-     */
-    fun bind(link: String?, results: List<AppEntry>, pinned: Int, selected: Int, onIcon: (String, Bitmap) -> Unit) {
+    fun bind(sections: List<Section>, selected: Int, onIcon: (String, Bitmap) -> Unit) {
+        if (selectedIndex in bound.indices) bound[selectedIndex].setSelected(false)
+        for (r in bound) r.unbind()
+        bound.clear()
+        desired.clear()
+        var rows = 0
+        var headers = 0
         val loader = iconLoader
-        val offset = if (link != null) 1 else 0
-        // Rows are reused by position: clear the old highlight before it lands on a different app.
-        if (selectedIndex in rows.indices) rows[selectedIndex].setSelected(false)
-        if (link != null) {
-            val key = ResultRow.linkKey(link)
-            val cached = loader?.peek(key)
-            rows[0].bindLink(link, cached)
-            if (cached == null) loader?.requestLinkIcon(link, key, onIcon)
-        }
-        val count = minOf(results.size, maxVisible - offset)
-        for (i in 0 until Ranker.MAX_RESULTS) {
-            val row = rows[i + offset]
-            if (i < count) {
-                val e = results[i]
-                val cached = loader?.peek(e.key)
-                row.bind(e, cached)
-                if (cached == null) loader?.request(e, onIcon)
-            } else {
-                row.hide()
+        for (sec in sections) {
+            if (sec.results.isEmpty()) continue
+            sec.title?.let { t ->
+                val h = header(headers++)
+                h.text = t
+                desired.add(h)
+            }
+            for (r in sec.results) {
+                val row = row(rows++)
+                val key = iconKey(r)
+                val cached = key?.let { loader?.peek(it) }
+                row.bind(r, cached)
+                if (key != null) row.view.tag = key
+                if (cached == null && loader != null && key != null) {
+                    when (val spec = r.icon) {
+                        is IconSpec.App -> loader.request(spec.entry, onIcon)
+                        is IconSpec.Glyph -> {}
+                        else -> loader.requestSpec(spec, key, onIcon)
+                    }
+                }
+                bound.add(row)
+                desired.add(row.view)
             }
         }
-        if (link == null) rows[Ranker.MAX_RESULTS].hide()
-        boundCount = offset + count
-        placeSection(offset, minOf(pinned, count), count)
+        if (!sameChildren()) {
+            removeAllViews()
+            for (v in desired) addView(v)
+        }
         selectedIndex = -1
         setSelected(selected)
     }
 
-    /** Header before the first pinned row, hairline before the first suggestion after them. */
-    private fun placeSection(offset: Int, pinned: Int, count: Int) {
-        if (pinned == 0) {
-            pinnedHeader.visibility = GONE
-            separator.visibility = GONE
-            return
-        }
-        placeBefore(pinnedHeader, rows[offset].view)
-        pinnedHeader.visibility = VISIBLE
-        if (pinned < count) {
-            placeBefore(separator, rows[offset + pinned].view)
-            separator.visibility = VISIBLE
-        } else {
-            separator.visibility = GONE
-        }
+    private fun sameChildren(): Boolean {
+        if (childCount != desired.size) return false
+        for (i in desired.indices) if (getChildAt(i) !== desired[i]) return false
+        return true
     }
 
-    /** Move [view] directly before [anchor] in the child order, only when it is not already there. */
-    private fun placeBefore(view: View, anchor: View) {
-        val anchorIndex = indexOfChild(anchor)
-        if (indexOfChild(view) == anchorIndex - 1) return
-        removeView(view)
-        addView(view, indexOfChild(anchor))
+    /** Icon cache key: apps by entry key, other apps' icons by package, sites by host, people by id. */
+    private fun iconKey(r: Result): String? = when (val s = r.icon) {
+        is IconSpec.App -> s.entry.key
+        is IconSpec.Package -> "pkg|" + s.packageName
+        is IconSpec.Favicon -> "fav|" + s.host
+        is IconSpec.Person -> s.contact.key
+        is IconSpec.LinkHandler -> "link|" + s.url
+        is IconSpec.Glyph -> null
     }
 
     fun setSelected(index: Int) {
         if (index == selectedIndex) return
-        if (selectedIndex in rows.indices) rows[selectedIndex].setSelected(false)
+        if (selectedIndex in bound.indices) bound[selectedIndex].setSelected(false)
         selectedIndex = index
-        if (index in 0 until boundCount) {
-            rows[index].setSelected(true)
-            (parent as? ResultsScroll)?.reveal(rows[index].view, first = index == 0)
+        if (index in bound.indices) {
+            bound[index].setSelected(true)
+            (parent as? ResultsScroll)?.reveal(bound[index].view, first = index == 0)
         }
     }
 
-    /** Called on main when an icon finishes loading; applies only if that row still shows the same app. */
+    /** Called on main when an icon finishes loading; applies to every row still showing that key. */
     fun onIconLoaded(key: String, bitmap: Bitmap) {
-        for (row in rows) {
-            if (row.view.tag == key) {
-                row.setIcon(bitmap)
-                return
-            }
-        }
+        for (row in bound) if (row.iconKey == key) row.setIcon(bitmap)
     }
 }

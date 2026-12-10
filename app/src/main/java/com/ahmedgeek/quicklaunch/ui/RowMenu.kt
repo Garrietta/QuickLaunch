@@ -5,9 +5,9 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.ahmedgeek.quicklaunch.R
-import com.ahmedgeek.quicklaunch.index.AppEntry
 
 /**
  * Long-press menu for a result row, drawn inside the panel's own window.
@@ -18,10 +18,8 @@ import com.ahmedgeek.quicklaunch.index.AppEntry
  * never launches a row or dismisses the panel. Both views are created once and re-attached per show.
  */
 class RowMenu(private val root: FrameLayout) {
-    var onAppInfo: ((AppEntry) -> Unit)? = null
-    var onAddToHome: ((AppEntry) -> Unit)? = null
-    /** Whether "Add to Home screen" applies to this entry; the item hides otherwise. */
-    var canAddToHome: ((AppEntry) -> Boolean)? = null
+    /** One line of the menu. */
+    class Item(val iconRes: Int, val label: CharSequence, val action: () -> Unit)
 
     private val catcher = View(root.context).apply {
         layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -30,33 +28,43 @@ class RowMenu(private val root: FrameLayout) {
         elevation = root.resources.getDimension(R.dimen.menu_elevation) - 1f
         setOnClickListener { hide() }
     }
+    private val inflater = LayoutInflater.from(root.context)
+
     // Absolute gravity on purpose: the menu is placed by window coordinates, which are already resolved for RTL.
     @SuppressLint("RtlHardcoded")
-    private val menu: View = LayoutInflater.from(root.context).inflate(R.layout.menu_row, root, false).apply {
+    private val menu: LinearLayout = (inflater.inflate(R.layout.menu_row, root, false) as LinearLayout).apply {
         layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT,
         )
     }
     private val title: TextView = menu.findViewById(R.id.menu_title)
-    private val appInfo: TextView = menu.findViewById(R.id.menu_app_info)
-    private val addHome: TextView = menu.findViewById(R.id.menu_add_home)
     private val gap = root.resources.getDimensionPixelSize(R.dimen.menu_gap)
+    private val itemViews = ArrayList<TextView>()
 
-    private var entry: AppEntry? = null
+    var isShowing = false
+        private set
 
-    val isShowing: Boolean get() = entry != null
-
-    init {
-        appInfo.setOnClickListener { entry?.let { e -> hide(); onAppInfo?.invoke(e) } }
-        addHome.setOnClickListener { entry?.let { e -> hide(); onAddToHome?.invoke(e) } }
-    }
-
-    /** Show the menu for [e], hanging off [anchor] (the row): below it when it fits, above it otherwise. */
-    fun show(e: AppEntry, anchor: View) {
-        if (entry != null) hide()
-        entry = e
-        title.text = e.label
-        addHome.visibility = if (canAddToHome?.invoke(e) == true) View.VISIBLE else View.GONE
+    /** Show [items] under [heading], hanging off [anchor] (the row): below it when it fits, above it otherwise. */
+    fun show(heading: CharSequence, items: List<Item>, anchor: View) {
+        if (items.isEmpty()) return
+        if (isShowing) hide()
+        isShowing = true
+        title.text = heading
+        while (itemViews.size < items.size) {
+            itemViews.add(inflater.inflate(R.layout.menu_item, menu, false) as TextView)
+        }
+        // Drop old items (everything after the title) and add this menu's.
+        while (menu.childCount > 1) menu.removeViewAt(1)
+        for ((i, item) in items.withIndex()) {
+            val tv = itemViews[i]
+            tv.text = item.label
+            tv.setCompoundDrawablesRelativeWithIntrinsicBounds(item.iconRes, 0, 0, 0)
+            tv.setOnClickListener {
+                hide()
+                item.action()
+            }
+            menu.addView(tv)
+        }
         root.addView(catcher)
         root.addView(menu)
 
@@ -73,7 +81,6 @@ class RowMenu(private val root: FrameLayout) {
 
         val anchorX = anchorPos[0] - rootPos[0]
         val anchorY = anchorPos[1] - rootPos[1]
-        // Tucked under the icon end of the row, kept inside the content box.
         val x = (anchorX + anchor.paddingLeft).coerceIn(contentLeft, maxOf(contentLeft, contentRight - w))
         val below = anchorY + anchor.height + gap
         val y = if (below + h <= contentBottom) below else maxOf(root.paddingTop, anchorY - gap - h)
@@ -82,8 +89,8 @@ class RowMenu(private val root: FrameLayout) {
     }
 
     fun hide() {
-        if (entry == null) return
-        entry = null
+        if (!isShowing) return
+        isShowing = false
         root.removeView(menu)
         root.removeView(catcher)
     }
