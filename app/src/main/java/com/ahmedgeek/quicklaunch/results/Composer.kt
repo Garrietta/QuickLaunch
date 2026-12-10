@@ -40,6 +40,13 @@ class Composer(private val app: QuickLaunchApp) {
     private val prefs = app.prefs
     private val engineLabel: String get() = prefs.engine.label
 
+    /**
+     * True when the last typed query is a message, prompt or other action text rather than a search:
+     * it is then never sent to the search engine for suggestions.
+     */
+    var privateQuery = false
+        private set
+
     // ---- Empty query ---------------------------------------------------------------------------
 
     fun empty(link: String?, apps: List<AppEntry>): List<Section> {
@@ -73,16 +80,18 @@ class Composer(private val app: QuickLaunchApp) {
             if (used.add(r.key)) list.add(r)
         }
 
-        val suggestions: List<Suggestion> = if (prefs.webSuggestions) app.suggest.current(raw) else emptyList()
+        val cmd = CommandParser.parse(raw)
+        val promptRows = assistantPromptRows(raw)
+        privateQuery = promptRows.isNotEmpty() || (cmd != null && cmd.verb != Verb.SEARCH && cmd.rest.isNotEmpty())
+        val suggestions: List<Suggestion> = if (prefs.webSuggestions && !privateQuery) app.suggest.current(raw) else emptyList()
 
         // Typed URL, inline math, explicit commands, "<assistant> <prompt>", "<app> <query>".
         LinkDetector.detect(raw)?.let { add(top, siteRow(it, null, "Open")) }
         Calc.evaluate(raw)?.let { v ->
             add(top, Result("calc|$v", "= $v", IconSpec.Glyph(R.drawable.ic_calc), Target.CopyText(v), subtitle = raw.trim(), badge = "Copy"))
         }
-        val cmd = CommandParser.parse(raw)
         if (cmd != null) commandRows(cmd, raw).forEach { add(top, it) }
-        assistantPromptRows(raw).forEach { add(top, it) }
+        promptRows.forEach { add(top, it) }
         appQueryRows(raw, apps, scores).forEach { add(top, it) }
 
         // Apps: a strong first match becomes the top hit, followed by what belongs to it.

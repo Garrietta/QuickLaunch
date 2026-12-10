@@ -460,7 +460,11 @@ class LauncherPanel(
         updateUsageHint()
         Trace.endSection()
 
-        if (f == null && raw.isNotBlank()) app.suggest.request(raw) { if (active && flow == null) recompose(keep = true) }
+        if (f == null && raw.isNotBlank() && !composer.privateQuery) {
+            app.suggest.request(raw) { if (active && flow == null) recompose(keep = true) }
+        } else {
+            app.suggest.cancel()
+        }
     }
 
     private fun firstEnabled(): Int {

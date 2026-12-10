@@ -1,80 +1,104 @@
 <div align="center">
 
-# ⚡ Quick Launch
+# ⚡ Quick Launch — Finder edition
 
-**Type a few letters. Press Enter. The app opens.**
+**One search bar for apps, the web, notifications and actions. Apps always come first.**
 
-A Spotlight-style app launcher for Android. Keyboard-first, instant, and out of your way.
+A fork of [AhmedTheGeek/QuickLaunch](https://github.com/AhmedTheGeek/QuickLaunch) that turns the
+Spotlight-style app launcher into a phone-wide search, built to replace Samsung's Finder.
 
-[**Download the APK**](https://github.com/AhmedTheGeek/QuickLaunch/releases/latest) · [How it works](docs/TECHNICAL.md) · GPL-3.0
-
-<img src="docs/demo.gif" width="420" alt="On a Galaxy Z Fold: typing x finds X, typing spo finds Spotify, Enter opens it">
+[**Download the latest APK**](../../releases/latest/download/QuickLaunch.apk) · [How it works](docs/TECHNICAL.md) · GPL-3.0
 
 </div>
 
 ---
 
-## Why
+## What it does
 
-Finding an app on Android means scrolling a grid or opening a search that still makes you tap the
-result. Quick Launch treats your phone like a computer: summon it, type two or three letters, press
-Enter. Done. Touch is optional.
+Type **youtube** and you get, in order:
 
-It is not a home screen replacement. It is a small card that appears over whatever you are doing and
-disappears the moment you launch something.
+1. **YouTube**, the app (the top hit, launched with Enter)
+2. its **newest notification**, or a **suggested action** ("Search YouTube…")
+3. **youtube.com**, opened in your default browser (not hijacked by the app)
 
-## What you get
+then other apps, actions, contacts, settings pages, matching notifications, and the web: a
+"Search Google" row, your **past searches**, **websites** and **live suggestions** that update as you type.
+Tap the ↖ arrow on a suggestion to put it in the search box and keep typing.
 
-- **Instant.** Appears on the very next frame after you trigger it. No animation, no spinner.
-- **Smart matching.** Exact and prefix matches first, then word starts, then initials.
-  `mbs` finds Meta Business Suite, `yt` finds YouTube.
-- **Learns from you.** Apps you launch often rise to the top. Grant *Usage access* and your most used
-  apps are already listed before you type.
-- **Pin your essentials.** Tap the pin on the highlighted row (or press Ctrl+D) and that app sits in
-  a Pinned section at the top, in a fixed order, every time. Ctrl+1 to Ctrl+9 launch a row directly.
-- **Keyboard first.** Ctrl+Space opens it from any app. ↑ ↓ to move, Enter to launch, Esc to close.
-  Tab, Ctrl+N and Ctrl+P work too.
-- **Split screen by drag.** Long-press a result and drag it to open it next to the current app.
-- **Long-press for more.** Hold a result for App info or Add to Home screen.
-- **Copied a link?** It shows up as the first row. Press Enter to open it.
-- **Big screens welcome.** A centered palette on tablets, foldables and DeX. Full width on phones.
-- **Private by design.** No internet permission. No analytics. No ads. About 90 KB.
+### Actions
+
+Type an action, pick it, and fill in its steps right in the bar (a chip shows where you are; Backspace on
+an empty box goes back a step, the chip's × cancels):
+
+| Type | What happens |
+|---|---|
+| `message` → contact → text | Google Messages opens on that conversation with your text typed in, one tap from sent (RCS works). Optional: send instantly as SMS. |
+| `text mom running late` | The same, in one line. |
+| `call sam` | Calls (or opens the dialer, if you don't grant call permission). |
+| `email jo` → subject → message | Opens a drafted email. |
+| `event lunch with Sam tomorrow 1pm for 90 min` | Calendar's new-event screen, filled in. |
+| `timer 10 min`, `alarm 6:30am` | Sets it in the Clock app without opening it. |
+| `note buy milk` | Saves to Google Keep (or Samsung Notes). |
+| `directions to costco` | Starts navigation in Google Maps. |
+| `youtube lofi`, `play store termux`, `maps pizza` | Searches inside that app. |
+| `12*7`, `200 * 15%` | Inline result; Enter copies it. |
+| `wifi`, `battery`, `developer options` | Opens that settings page. |
+
+### AI assistants
+
+Type an assistant's name and your prompt: **`claude what's on my calendar today`**, `chatgpt …`,
+`gemini …`, or **`ask`** to pick one. Typing just `claude` offers **Ask Claude…** under the app. Enter hands
+the prompt to the app (shared text, or Claude Code's `claude://code/new?q=` link for **Claude Code**).
+
+Your own agents count too: any app named **Muse** or **Droid** is treated as an assistant (change the
+names, or add any app that accepts shared text, in Settings). Prompts and messages are never sent to the
+search engine for suggestions.
+
+## Make it your phone's search (Galaxy Z Fold 8 / One UI 9)
+
+One UI's Finder bar is built into the Home screen and can't be pointed at another app, so:
+
+1. **Home screen bar:** pinch the Home screen › Settings › *Show search on Home screen* › turn Finder off.
+   Then open Quick Launch's settings › *Search bar widget* › Add, and drop it above the dock where Finder was.
+2. **Side key and corner swipe:** Settings › Apps › Default apps › *Digital assistant app* › Quick Launch.
+   Holding the side button (set to Digital assistant) or swiping up from a bottom corner now opens it.
+3. **Your own gestures:** point any gesture app (or Good Lock's One Hand Operation+) at Quick Launch, or
+   at a link:
+   - `quicklaunch://search?q=weather` opens with text
+   - `quicklaunch://ask?to=claude&q=summarize%20this` starts a prompt
+4. **Quick Settings tile**, **Share › Search with Quick Launch**, and **Quick Launch** in the text
+   selection menu all open it too.
 
 ## Install
 
-1. Download the APK from the [latest release](https://github.com/AhmedTheGeek/QuickLaunch/releases/latest)
-   and open it on your phone. Allow installing from your browser when asked.
-2. Open Quick Launch once and tap the **⚡ row** to allow *Display over other apps*. That is what makes
-   it instant.
-3. Optional: tap the **⌨ row** to enable Ctrl+Space, and the **★ row** to show your most used apps.
+1. Download [QuickLaunch.apk](../../releases/latest/download/QuickLaunch.apk) on the phone and install it.
+   Each push to `main` builds a new one, and it installs over the previous build.
+2. Open it and tap ⚙ for setup: *Display over other apps* (instant mode), *Notification access*,
+   *Contacts*, and the steps above.
+3. Sideloaded apps on Android 13+ need **App info › ⋮ › Allow restricted settings** before notification
+   access (and the Ctrl+Space accessibility shortcut) can be switched on.
 
-Android 8.0 or newer. The blur behind the card needs Android 12 or newer.
+It installs as `com.garrietta.quicklaunch`, so it sits next to the original if you have it.
 
-## How to trigger it
+## Privacy
 
-| You have | Do this |
-|---|---|
-| A physical keyboard | Enable the **⌨ Ctrl+Space** shortcut from the card. |
-| A Samsung phone | Good Lock → **One Hand Operation+** → any gesture → *Open app* → Quick Launch. Or Settings → Advanced features → Side button → double press → Quick Launch. |
-| Android 16 with a keyboard | Settings → Physical keyboard → Keyboard shortcuts → assign Meta + a key to Quick Launch. |
-| Anything else | Tap the Quick Launch icon like any app, or put it in your dock. |
+- What you type goes to your search engine only for **live suggestions** (switch it off in Settings), and
+  never when it's a message, an AI prompt or another action.
+- Site icons come from Google's favicon service. Nothing else uses the network.
+- Search history, notifications and contacts stay on the phone. No analytics.
 
-> **Ctrl+Space greyed out with "Restricted setting"?** Android 13+ asks you to allow it once for
-> apps installed outside a store: Settings → Apps → Quick Launch → ⋮ → *Allow restricted settings*.
+## Everything from the original
 
-## Good to know
+Keyboard-first (Ctrl+Space, ↑ ↓, Enter, Ctrl+1–9, Ctrl+D to pin), instant overlay, frecency ranking,
+pins, most-used apps, clipboard links, long-press menus, drag to split screen, big-screen layout.
+See [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
-- Opening Quick Launch over a playing video app sends that app into picture-in-picture, the same as
-  any launcher-style app does. The Ctrl+Space shortcut avoids it.
-- Over Settings and some secure screens Android hides overlays, so the card appears with the normal
-  app animation there instead of instantly.
-- No internet permission, no analytics, nothing leaves the device.
-  [Privacy policy](https://ahmedthegeek.github.io/QuickLaunch/privacy-policy.html).
+## Building
 
-## For the curious
-
-Architecture, the measurements behind "instant", and how to build it:
-**[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
+`./gradlew :app:testDebugUnitTest :app:assembleRelease`. GitHub Actions does this on every push and
+publishes the APK as the `latest` release. Builds are signed with one key kept in the Actions cache; to pin
+it for good, add repository secrets `SIGNING_KEYSTORE_B64` (base64 of a .jks with alias `quicklaunch`) and
+`SIGNING_KEYSTORE_PASSWORD`.
 
 ## License
 
