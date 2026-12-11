@@ -20,8 +20,6 @@
     <!-- Card fill when One UI's blur draws the surface: none, the preset supplies the tint. -->
     <color name="card_blur_fill">#00FFFFFF</color>
     <color name="chip">#0F000000</color>
-    <color name="widget_bar">#B3D9DEE3</color>
-    <color name="widget_rim">#26FFFFFF</color>
     <color name="settings_bg">#F2F2F7</color>
     <color name="settings_card">#FFFFFF</color>
     <color name="accent">#1C6EF2</color>

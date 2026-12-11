@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tint of the glass card: the wallpaper's secondary container color at about half strength, the same
+  amount of tint One UI 9 Home puts over a widget's blurred background (measured at ~48%).
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.52" android:color="@android:color/system_accent2_100" />
+</selector>

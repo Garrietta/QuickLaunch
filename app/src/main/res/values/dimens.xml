@@ -27,7 +27,4 @@
     <!-- Above card_elevation: siblings draw and take touches in elevation order, not child order. -->
     <dimen name="menu_elevation">28dp</dimen>
     <dimen name="menu_gap">4dp</dimen>
-    <!-- Home screen search bar widget. -->
-    <dimen name="widget_bar_height">52dp</dimen>
-    <dimen name="widget_bar_radius">26dp</dimen>
 </resources>

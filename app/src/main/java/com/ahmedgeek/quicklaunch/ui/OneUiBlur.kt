@@ -45,15 +45,16 @@ object OneUiBlur {
         }
     }
 
-    /** Color-curve presets need One UI 7 (Android 15) or newer. */
+    /** Color-curve presets need One UI 7 (Android 15) or newer; a plain radius blur works from Android 12. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= 35 && isOneUi
+    private val radiusSupported: Boolean get() = Build.VERSION.SDK_INT >= 31 && isOneUi
 
     fun isDark(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** One UI turns blur off for "Reduce transparency and blur" and while a Galaxy Theme is applied. */
     fun allowed(context: Context): Boolean {
-        if (!supported) return false
+        if (!radiusSupported) return false
         val cr = context.contentResolver
         if (Settings.System.getString(cr, "current_sec_active_themepackage") != null) return false
         val key = try {
@@ -78,7 +79,7 @@ object OneUiBlur {
      * mode, clipped to [cornerRadius]. Returns false (and changes nothing) when not available.
      */
     fun apply(view: View, level: Level, cornerRadius: Float? = null): Boolean {
-        if (level == Level.OFF || !allowed(view.context)) return false
+        if (level == Level.OFF || !supported || !allowed(view.context)) return false
         return try {
             val builderClass = Class.forName(BUILDER)
             val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(BLUR_MODE_WINDOW)
@@ -97,8 +98,35 @@ object OneUiBlur {
         }
     }
 
+    /**
+     * Blur the screen behind [view] by [radiusPx] with no tint of Samsung's own (the view's background
+     * supplies it), clipped to [cornerRadius]. This is the look One UI 9 Home gives a widget's solid
+     * background shape: the wallpaper blurred but still recognizable, under a tinted glass shape.
+     */
+    fun applyRadius(view: View, radiusPx: Int, cornerRadius: Float? = null): Boolean {
+        if (!allowed(view.context)) return false
+        return try {
+            val builderClass = Class.forName(BUILDER)
+            val builder = builderClass.getConstructor(Int::class.javaPrimitiveType).newInstance(BLUR_MODE_WINDOW)
+            builderClass.getDeclaredMethod("hidden_setRadius", Int::class.javaPrimitiveType).apply { isAccessible = true }
+                .invoke(builder, radiusPx)
+            builderClass.getDeclaredMethod("hidden_setBackgroundColor", Int::class.javaPrimitiveType).apply { isAccessible = true }
+                .invoke(builder, 0)
+            if (cornerRadius != null) {
+                builderClass.getDeclaredMethod("hidden_setBackgroundCornerRadius", Float::class.javaPrimitiveType).apply { isAccessible = true }
+                    .invoke(builder, cornerRadius)
+            }
+            val info = builderClass.getDeclaredMethod("hidden_build").apply { isAccessible = true }.invoke(builder)
+            setInfo(view, info)
+            true
+        } catch (e: Throwable) {
+            Log.i(TAG, "One UI radius blur unavailable: $e")
+            false
+        }
+    }
+
     fun clear(view: View) {
-        if (!supported) return
+        if (!radiusSupported) return
         try {
             setInfo(view, null)
         } catch (e: Throwable) {

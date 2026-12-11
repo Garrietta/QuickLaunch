@@ -117,8 +117,19 @@ class SettingsActivity : Activity() {
         }
 
         section("Look")
-        val blurOk = com.ahmedgeek.quicklaunch.ui.OneUiBlur.supported
+        val blurOk = com.ahmedgeek.quicklaunch.ui.OneUiBlur.isOneUi
         val blurAllowed = com.ahmedgeek.quicklaunch.ui.OneUiBlur.allowed(this)
+        row(
+            "Glass",
+            if (!blurOk) "The card's glass uses One UI's blur, which this phone doesn't have."
+            else "The search card is a tinted shape over a blur of what's behind it, like One UI 9 draws widgets. " +
+                "Clear shows the most detail; Frosted is One UI's dialog material.",
+            status = prefs.glass.label,
+        ) {
+            val all = Prefs.Glass.entries
+            prefs.glass = all[(all.indexOf(prefs.glass) + 1) % all.size]
+            build()
+        }
         row(
             "Background blur",
             when {

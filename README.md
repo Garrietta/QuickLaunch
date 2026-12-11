@@ -77,15 +77,15 @@ One UI's Finder bar is built into the Home screen and can't be pointed at anothe
 
 ## Look
 
-On Galaxy phones the panel uses **One UI's own blur** (Samsung's SemBlurInfo, which One UI uses for its own
-dialogs and menus; Android's standard window blur does nothing on One UI): the card is One UI's
-dialog material and the screen behind it is blurred at the level you pick (popup-menu strength by default),
-light or dark to match the system. "Reduce transparency and blur" and Galaxy Themes turn it off, as they do
-for One UI itself.
+On Galaxy phones the search card is **glass the way One UI 9 Home draws widgets**: a solid shape tinted
+from your wallpaper's palette over a blur of the screen behind it, blurred but still recognizable
+(Samsung's own blur through SemBlurInfo; Android's standard window blur does nothing on One UI). ⚙ › Look
+sets the glass (Clear, Balanced, Strong, or Frosted for One UI's dialog material) and the blur of the screen
+around it, light or dark to match the system. "Reduce transparency and blur" and Galaxy Themes turn it
+off, as they do for One UI itself.
 
-A Home screen widget can't blur the wallpaper (the launcher draws it, and only One UI Home's own bars get
-its blur), so the search bar widget is painted the way One UI's frosted bar looks over your wallpaper's
-colors, and repaints when the wallpaper or dark mode changes.
+The Home screen search bar is built like the widgets One UI 9 Home turns into glass: one solid
+rounded shape in your wallpaper's colors behind the content, so Home adds its own blur and translucency.
 
 ## Install
 

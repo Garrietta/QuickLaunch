@@ -213,17 +213,34 @@ class LauncherPanel(
     }
 
     /**
-     * One UI's own blur, the way its panels look: the card gets the dialog material (HIGH ultra-thick),
-     * the screen behind it the level chosen in settings (popup-menu MEDIUM by default), each in its
-     * light or dark variant. Where Samsung's blur is unavailable nothing changes and the host keeps
+     * One UI's own blur. The card is glass the way One UI 9 Home draws a widget: the screen behind it
+     * blurred but still recognizable, under a solid shape tinted from the wallpaper palette (light or
+     * dark). "Frosted" uses One UI's dialog material instead. The screen behind the card gets the level
+     * chosen in settings. Where Samsung's blur is unavailable nothing changes and the host keeps
      * Android's cross-window blur or a plain dim.
      */
     private fun applyBlur() {
-        val cardBlur = OneUiBlur.apply(card, OneUiBlur.Level.HIGH, res.getDimension(R.dimen.card_radius))
-        card.setBackgroundResource(if (cardBlur) R.drawable.bg_card_blur else R.drawable.bg_card)
+        val radius = res.getDimension(R.dimen.card_radius)
+        val glass = app.prefs.glass
+        val cardBlur = when {
+            glass != com.ahmedgeek.quicklaunch.settings.Prefs.Glass.FROSTED &&
+                OneUiBlur.applyRadius(card, (glass.radiusDp * res.displayMetrics.density).toInt(), radius) -> {
+                card.setBackgroundResource(R.drawable.bg_card_glass)
+                true
+            }
+            OneUiBlur.apply(card, OneUiBlur.Level.HIGH, radius) -> {
+                card.setBackgroundResource(R.drawable.bg_card_blur)
+                true
+            }
+            else -> {
+                card.setBackgroundResource(R.drawable.bg_card)
+                false
+            }
+        }
+        // The whole window, keyboard area included, so no unblurred strip shows above the keyboard.
         val level = app.prefs.backgroundBlur
-        val behind = cardBlur && level != OneUiBlur.Level.OFF && OneUiBlur.apply(scrim, level)
-        if (cardBlur && !behind) OneUiBlur.clear(scrim)
+        val behind = cardBlur && level != OneUiBlur.Level.OFF && OneUiBlur.apply(windowRoot, level)
+        if (cardBlur && !behind) OneUiBlur.clear(windowRoot)
         host.onOneUiBlur(behind)
     }
 
@@ -345,7 +362,6 @@ class LauncherPanel(
             if (!active) return@post
             index.revalidate(force = false)
             icons.prewarm(index.snapshot, iconCallback)
-            com.ahmedgeek.quicklaunch.widget.SearchBarWidget.refreshIfChanged(app)
         }
     }
 

@@ -51,6 +51,26 @@ class Prefs(context: Context) {
         }
         set(v) = sp.edit().putString("background_blur", v.name).apply()
 
+    /** How the search card's glass looks (see [Glass]). */
+    var glass: Glass
+        get() = try {
+            Glass.valueOf(sp.getString("glass", null) ?: Glass.BALANCED.name)
+        } catch (e: IllegalArgumentException) {
+            Glass.BALANCED
+        }
+        set(v) = sp.edit().putString("glass", v.name).apply()
+
+    /**
+     * The card is a solid tinted shape over a blur of the screen, like One UI 9 Home renders a widget's
+     * background. [radiusDp] is the blur; FROSTED is One UI's dialog material instead.
+     */
+    enum class Glass(val label: String, val radiusDp: Int) {
+        CLEAR("Clear", 6),
+        BALANCED("Balanced", 10),
+        STRONG("Strong", 18),
+        FROSTED("Frosted", 0),
+    }
+
     /** Press Send in the AI app once the prompt is in its message box (needs the auto-send service). */
     var autoSendPrompts: Boolean
         get() = sp.getBoolean("auto_send_prompts", false)

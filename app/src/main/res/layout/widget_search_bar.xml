@@ -1,63 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Home screen search bar. RemoteViews: framework views only. The pill clips its background image to its
-  rounded outline; the image is the frosted surface SearchBarWidget renders to match One UI's blur.
+  Home screen search bar, built like the widgets One UI 9 Home turns into glass: the whole widget is a
+  solid rounded shape (an ImageView behind the content, tinted with the wallpaper palette), and Home
+  draws its own blur and translucency for it. RemoteViews: framework views only.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <FrameLayout
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_shape"
+        android:tint="@color/widget_surface" />
+
+    <LinearLayout
         android:id="@+id/widget_bar"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/widget_bar_height"
-        android:layout_gravity="center_vertical"
-        android:background="@drawable/bg_widget_bar"
-        android:clipToOutline="true"
-        android:foreground="@drawable/fg_widget_bar">
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="20dp"
+        android:paddingEnd="8dp">
 
         <ImageView
-            android:id="@+id/widget_bg"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:contentDescription="@null"
-            android:scaleType="fitXY" />
+            android:src="@drawable/ic_search"
+            android:tint="@color/widget_on_surface" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="18dp"
-            android:paddingEnd="6dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/widget_hint"
+            android:textColor="@color/widget_on_surface_hint"
+            android:textSize="17sp" />
 
-            <ImageView
-                android:id="@+id/widget_search_icon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_search_widget" />
-
-            <TextView
-                android:id="@+id/widget_hint"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/widget_hint"
-                android:textColor="@color/text_hint"
-                android:textSize="16sp" />
-
-            <ImageView
-                android:id="@+id/widget_ai"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:contentDescription="@string/widget_ask"
-                android:padding="11dp"
-                android:src="@drawable/ic_sparkle_widget" />
-        </LinearLayout>
-    </FrameLayout>
+        <ImageView
+            android:id="@+id/widget_ai"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/widget_ask"
+            android:padding="12dp"
+            android:src="@drawable/ic_sparkle"
+            android:tint="@color/widget_on_surface" />
+    </LinearLayout>
 </FrameLayout>

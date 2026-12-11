@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tint of the glass card over the blur. Android 12+ uses the wallpaper palette (color-v31). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.55" android:color="#FFFFFFFF" />
+</selector>
