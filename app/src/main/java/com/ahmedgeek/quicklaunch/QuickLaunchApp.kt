@@ -102,7 +102,7 @@ class QuickLaunchApp : Application() {
         device = DeviceActions(this)
         screen = ScreenContext(this)
         composer = Composer(this)
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) KeyboardUtil.touchOnly = prefs.sp.getBoolean("test_touch", false)
+        KeyboardUtil.touchOnly = testInt("test_touch", 0) != 0
 
         // Runs while the panel is being built; it waits a few ms for the apps at most.
         Bg.bg.post {
@@ -117,6 +117,10 @@ class QuickLaunchApp : Application() {
             Log.d(TAG, "app.onCreate took ${(SystemClock.elapsedRealtimeNanos() - t0) / 1000} us")
         }
     }
+
+    /** Switches for the emulator check, set in its settings file. Debug builds only. */
+    fun testInt(key: String, otherwise: Int): Int =
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) otherwise else prefs.sp.getInt(key, otherwise)
 
     private val packageCallback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String, user: UserHandle) = changed(packageName)

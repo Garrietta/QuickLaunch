@@ -42,7 +42,6 @@ class LaunchActivity : Activity(), LauncherPanel.Host {
         panel = LauncherPanel(QuickLaunchApp.get(this), root, this)
         var blur = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !OneUiBlur.usable(this)) {
-            window.attributes = window.attributes.apply { blurBehindRadius = panel.systemBlurRadius }
             blur = windowManager.isCrossWindowBlurEnabled
             val listener = Consumer<Boolean> { enabled -> panel.applyGlass(enabled) }
             blurListener = listener
@@ -52,10 +51,10 @@ class LaunchActivity : Activity(), LauncherPanel.Host {
         panel.onShown(intent?.getStringExtra(EntryActivity.EXTRA_QUERY))
     }
 
-    override fun setDim(amount: Float) {
+    override fun setBehind(dim: Float, blurRadius: Int) {
         val lp = window.attributes
-        if (lp.dimAmount == amount) return
-        lp.dimAmount = amount
+        lp.dimAmount = dim
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lp.blurBehindRadius = blurRadius
         window.attributes = lp
     }
 

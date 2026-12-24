@@ -65,8 +65,8 @@ class LauncherPanel(
         /** The drag ended without a drop: restore the window. */
         fun onDragCancelled()
 
-        /** Darken the screen behind the panel by this much, 0..1. */
-        fun setDim(amount: Float)
+        /** Darken the screen behind the panel by [dim], 0..1, and blur it by [blurRadius] where that is Android's job. */
+        fun setBehind(dim: Float, blurRadius: Int)
     }
 
     private val res = windowRoot.resources
@@ -82,8 +82,12 @@ class LauncherPanel(
     private val scroll: ResultsScroll = windowRoot.findViewById(R.id.results_scroll)
     private val keysHint: View = windowRoot.findViewById(R.id.keys_hint)
 
-    private val glass = PanelGlass(app.prefs, card, windowRoot.findViewById(R.id.backdrop))
-    private val frame = PanelFrame(windowRoot, stage, card, content, windowRoot.findViewById(R.id.search_bar), scroll, keysHint)
+    private val searchBar: View = windowRoot.findViewById(R.id.search_bar)
+    private val backdrop: View = windowRoot.findViewById(R.id.backdrop)
+
+    private val glass = PanelGlass(app.prefs, card, backdrop)
+    private val frame = PanelFrame(windowRoot, stage, card, content, searchBar, scroll, keysHint, app.prefs.sp)
+    private val entrance: PanelEntrance = PanelEntrance(card, scroll, backdrop) { showBehind() }
     private val rowMenu = RowMenu(stage, content)
 
     private val apps = ArrayList<AppEntry>(Ranker.MAX_RESULTS)
@@ -165,7 +169,7 @@ class LauncherPanel(
                 else -> false
             }
         }
-        windowRoot.findViewById<View>(R.id.root).setOnClickListener { host.dismiss() }
+        windowRoot.findViewById<View>(R.id.root).setOnClickListener { if (!entrance.isRunning) host.dismiss() }
         card.setOnClickListener { /* consume: taps on the card never dismiss */ }
         chip.setOnClickListener { flow.cancel() }
         sendButton.setOnClickListener { activateFirst() }
@@ -197,21 +201,25 @@ class LauncherPanel(
             override fun onViewAttachedToWindow(v: View) {
                 applyGlass(systemBlur) // One UI installs its blur on a view that is in a window
                 back.register(v)
+                entrance.begin(v)
             }
 
             override fun onViewDetachedFromWindow(v: View) = back.unregister(v)
         })
+        card.foldedTo = searchBar
+        entrance.freezeAt = app.testInt("test_open", -1)
+        entrance.prepare(up = app.prefs.barAtBottom)
+        if (!hardwareKeyboard) frame.expectKeyboard()
     }
-
-    /** How much Android's own blur should blur, on phones where that is what's used. */
-    val systemBlurRadius: Int get() = glass.systemBlurRadius
 
     /** [systemBlur]: Android's own blur behind windows is on. Call again when that changes. */
     fun applyGlass(systemBlur: Boolean) {
         this.systemBlur = systemBlur
         glass.apply(systemBlur)
-        host.setDim(glass.dim)
+        entrance.refresh()
     }
+
+    private fun showBehind() = host.setBehind(glass.dim * entrance.behind, (glass.systemBlurRadius * entrance.behind).toInt())
 
     // ---- Lifecycle -----------------------------------------------------------------------------
 
@@ -267,6 +275,8 @@ class LauncherPanel(
 
     fun onHidden() {
         active = false
+        entrance.finish()
+        frame.onHidden()
         rowMenu.hide()
         dragging = false
         windowRoot.removeCallbacks(dragWatchdog)

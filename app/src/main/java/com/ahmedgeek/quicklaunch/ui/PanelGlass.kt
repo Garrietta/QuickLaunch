@@ -2,6 +2,7 @@ package com.ahmedgeek.quicklaunch.ui
 
 import android.content.Context
 import android.view.View
+import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
 import com.ahmedgeek.quicklaunch.settings.Prefs
 
@@ -85,7 +86,7 @@ class PanelGlass(
         val see = tintPct < 90
         val res = context.resources
         card.setSurface(
-            fill = testFill(context) ?: withAlpha(context.getColor(R.color.glass_base), tintPct),
+            fill = QuickLaunchApp.get(context).testInt("test_fill", 0).takeIf { it != 0 } ?: withAlpha(context.getColor(R.color.glass_base), tintPct),
             rimTop = context.getColor(R.color.glass_rim_top),
             rimBottom = context.getColor(R.color.glass_rim_bottom),
             shadow = !see,
@@ -106,12 +107,6 @@ class PanelGlass(
         if (!usesOneUi) return
         OneUiBlur.clear(backdrop)
         OneUiBlur.clear(card.blurLayer)
-    }
-
-    /** Debug builds only: a fixed card color, so screenshots can be taken apart into text and glass. */
-    private fun testFill(context: Context): Int? {
-        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return null
-        return prefs.sp.getInt("test_fill", 0).takeIf { it != 0 }
     }
 
     companion object {

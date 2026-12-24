@@ -56,6 +56,20 @@ class GlassCard @JvmOverloads constructor(
 
     private val content: View? get() = if (childCount > 2) getChildAt(2) else null
 
+    /** What is left of the card when it is folded up: this part of the content. */
+    var foldedTo: View? = null
+
+    /** 0 is folded up, 1 all there. In between the content stays as it is and the card shows part of it. */
+    var unfolded = 1f
+        set(v) {
+            if (field == v) return
+            field = v
+            requestLayout()
+        }
+
+    /** Unfold from the bottom edge upwards, for a search box that sits under its results. */
+    var unfoldsUp = false
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val c = content
         var w = MeasureSpec.getSize(widthMeasureSpec)
@@ -64,6 +78,8 @@ class GlassCard @JvmOverloads constructor(
             measureChild(c, widthMeasureSpec, heightMeasureSpec)
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) w = c.measuredWidth
             h = c.measuredHeight
+            val least = foldedTo?.measuredHeight ?: h
+            if (unfolded < 1f && least < h) h = least + ((h - least) * unfolded).toInt()
         }
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) h = MeasureSpec.getSize(heightMeasureSpec)
         val ws = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
@@ -76,7 +92,8 @@ class GlassCard @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            val y = if (unfoldsUp && c === content) b - t - c.measuredHeight else 0
+            c.layout(0, y, c.measuredWidth, y + c.measuredHeight)
         }
         if (changed) invalidateOutline()
     }

@@ -1,5 +1,6 @@
 package com.ahmedgeek.quicklaunch.ui
 
+import android.content.SharedPreferences
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +24,8 @@ class PanelFrame(
     private val searchBar: View,
     private val scroll: ResultsScroll,
     private val keysHint: View,
+    /** Remembers how tall the keyboard is. */
+    private val memory: SharedPreferences,
 ) {
     /** How many app icons fit side by side. */
     var columns = 0
@@ -31,6 +34,15 @@ class PanelFrame(
 
     var keyboardVisible = false
         private set
+
+    /** The keyboard was asked for and is on its way. */
+    private var expecting = false
+    private val noKeyboard = Runnable {
+        if (!expecting) return@Runnable
+        expecting = false
+        keyboardHeight = 0 // a floating one, or none at all: nothing to keep free next time
+        ViewCompat.requestApplyInsets(windowRoot)
+    }
 
     private val res = windowRoot.resources
     private val side = res.getDimensionPixelSize(R.dimen.card_margin_h)
@@ -52,7 +64,11 @@ class PanelFrame(
             val bars: Insets = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime: Insets = insets.getInsets(WindowInsetsCompat.Type.ime())
             keyboardVisible = ime.bottom > bars.bottom
-            arrange(bars, ime)
+            if (keyboardVisible) {
+                expecting = false
+                keyboardHeight = ime.bottom
+            }
+            arrange(bars, if (expecting) maxOf(ime.bottom, usualKeyboard()) else ime.bottom)
             insets
         }
         val again = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
@@ -63,10 +79,40 @@ class PanelFrame(
         keysHint.addOnLayoutChangeListener(again)
     }
 
-    private fun arrange(bars: Insets, ime: Insets) {
+    /** What the keyboard took the last time, on this side of the fold and this way up; -1 before the first time. */
+    private var keyboardHeight: Int
+        get() = memory.getInt(memoryKey(), -1)
+        set(v) {
+            if (v != keyboardHeight) memory.edit().putInt(memoryKey(), v).apply()
+        }
+
+    /** That, or a guess close enough that the correction hardly shows. */
+    private fun usualKeyboard(): Int = keyboardHeight.let { if (it >= 0) it else (windowHeight() * 0.43f).toInt() }
+
+    private fun windowHeight() = if (windowRoot.height > 0) windowRoot.height else res.displayMetrics.heightPixels
+
+    private fun memoryKey() = res.configuration.let { "keyboard_${it.screenWidthDp}x${it.screenHeightDp}" }
+
+    /**
+     * The panel opens and the keyboard will follow: leave its place free from the first frame on, so the
+     * card gets its final height at once instead of shrinking when the keyboard arrives.
+     */
+    fun expectKeyboard() {
+        expecting = true
+        windowRoot.removeCallbacks(noKeyboard)
+        windowRoot.postDelayed(noKeyboard, 1_000)
+    }
+
+    /** The panel is closing; a keyboard that hasn't come yet says nothing about the next time. */
+    fun onHidden() {
+        expecting = false
+        windowRoot.removeCallbacks(noKeyboard)
+    }
+
+    private fun arrange(bars: Insets, keyboard: Int) {
         val w = if (windowRoot.width > 0) windowRoot.width else res.displayMetrics.widthPixels
-        val h = if (windowRoot.height > 0) windowRoot.height else res.displayMetrics.heightPixels
-        val bottom = maxOf(bars.bottom, ime.bottom) + bottomGap
+        val h = windowHeight()
+        val bottom = maxOf(bars.bottom, keyboard) + bottomGap
         if (stage.paddingLeft != bars.left || stage.paddingRight != bars.right || stage.paddingBottom != bottom) {
             stage.setPadding(bars.left, 0, bars.right, bottom)
         }

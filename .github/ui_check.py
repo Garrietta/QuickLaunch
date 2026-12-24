@@ -173,6 +173,32 @@ def nodes():
     return out
 
 
+def gap():
+    """Pixels between the bottom of the card and the top of the keyboard, or what is missing to tell."""
+    ime = [l for l in sh('dumpsys window').splitlines() if 'ime' in l and ('type=ime' in l or 'mType=ime' in l)]
+    tops = [int(m.group(1)) for l in ime for m in [re.search(r'rame=\[-?\d+,(-?\d+)\]\[-?\d+,-?\d+\] m?[vV]isible=true', l)] if m]
+    sh('uiautomator dump /sdcard/ui.xml')
+    xml = sh('cat /sdcard/ui.xml')
+    card = re.search(r'resource-id="[^"]*:id/content"[^>]*package="' + re.escape(PKG) + r'"[^>]*bounds="\[-?\d+,(-?\d+)\]\[-?\d+,(-?\d+)\]"', xml)
+    if not tops:
+        return 'no keyboard: ' + ' | '.join(l.strip()[:150] for l in ime[:3])
+    if not card:
+        return 'no card: ' + ' '.join(sorted(set(re.findall(r'resource-id="([^"]+)"', xml))))[:300]
+    return max(tops) - int(card.group(2))
+
+
+def clear_of_keyboard(what):
+    """The card has to end above the keyboard once things have settled, on however slow an emulator."""
+    seen = []
+    for _ in range(8):
+        g = gap()
+        seen.append(g)
+        if isinstance(g, int) and g >= 15:
+            break
+        time.sleep(2)
+    expect(f'the card ends above the keyboard, {what}', isinstance(seen[-1], int) and seen[-1] >= 15, str(seen)[:900])
+
+
 def find(label):
     for text, desc, b in nodes():
         if label in (text, desc):
@@ -243,7 +269,7 @@ def panel_open():
 # ---- Set-up ------------------------------------------------------------------------------------
 
 # test_touch: the emulator claims to have a keyboard; behave as on a phone without one.
-BASE = dict(assistant_names=['Muse', 'Droid'], assistant_packages=['com.google.android.apps.messaging'], test_touch=True)
+BASE = dict(assistant_names=['Muse', 'Droid'], assistant_packages=['com.google.android.apps.messaging'], test_touch=1)
 DONE = dict(setup_dismissed=['overlay', 'notifications', 'contacts', 'usage', 'assistant'])
 
 for apk in ('app/build/outputs/apk/debug/app-debug.apk', '.github/testagent/build/outputs/apk/debug/testagent-debug.apk'):
@@ -264,6 +290,7 @@ sh(f'{data} --bind mimetype:s:vnd.android.cursor.item/name --bind data1:s:Mom')
 sh(f'{data} --bind mimetype:s:vnd.android.cursor.item/phone_v2 --bind data1:s:5551234567 --bind data2:i:2')
 sh('cmd notification post -S bigtext -t Mom momtag "Running late, see you at 7"')
 sh(f'am broadcast -n {AGENT}/.AgentReceiver')
+sh('settings put global animator_duration_scale 1')  # with the opening animation, as on a phone
 night(True)
 home()
 time.sleep(6)
@@ -317,6 +344,25 @@ if times:
     say(f'{len(times)} updates of the results: median {total[len(total) // 2] / 1000:.1f} ms, slowest {total[-1] / 1000:.1f} ms;'
         f' composing median {sorted(a for a, _ in times)[len(times) // 2] / 1000:.1f} ms')
 
+# The opening, stopped along the way, and then for real with the app already running.
+for bottom in (False, True):
+    for ms in (0, 50, 75, 100, 150, 300) if not bottom else (50, 75, 150):
+        prefs(**BASE, **DONE, test_open=ms, backdrop='CLEAR', bar_bottom=bottom)
+        sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
+        shot(f'80-opening{"-up" if bottom else ""}-{ms:03}', 7, log=False)
+        home()
+flush_shots()
+prefs(**BASE, **DONE)
+for again in range(3):
+    sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
+    time.sleep(4)
+    if again < 2:
+        home()
+        sh(f'dumpsys gfxinfo {PKG} reset')
+frames('opening')
+shot('81-opened', 0.5, log=False)
+home()
+
 # Room above a taller keyboard, with some history.
 home()
 prefs(**BASE, **DONE)
@@ -324,7 +370,12 @@ history('best tacos in des moines', 'fold 8 cases', 'nx redux')
 sh('wm size 1248x1813')
 time.sleep(4)
 sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
-shot('18-taller-keyboard', 5)
+clear_of_keyboard('at a size it has not seen before')
+shot('18-taller-keyboard', 1)
+home()
+sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
+time.sleep(3)
+clear_of_keyboard('the second time')
 query('youtube')
 shot('19-taller-keyboard-youtube', 4)
 query('fold')
@@ -514,14 +565,15 @@ settings_shots('54-settings-light')
 prefs(**BASE, **DONE, bar_bottom=True)
 query('youtube')
 shot('60-bar-at-bottom', 4)
-prefs(**{**BASE, 'test_touch': False}, **DONE)
+prefs(**{**BASE, 'test_touch': 0}, **DONE)
 sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
-shot('60-physical-keyboard', 5)
+shot('60-physical-keyboard', 9)
 prefs(**BASE, **DONE)
 sh('wm size 2124x2200')
 time.sleep(4)
 sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
-shot('61-unfolded', 5)
+clear_of_keyboard('unfolded')
+shot('61-unfolded', 3)
 query('youtube')
 shot('62-unfolded-youtube', 4)
 sh('wm size 1248x1972')

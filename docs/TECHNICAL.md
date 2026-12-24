@@ -35,6 +35,12 @@ focus, and the overlay reads focus loss as "dismiss". What is behind it is blurr
 from the long press starts the same system drag a launcher uses, so Android shows its split-screen drop zones.
 "To Home" pins a shortcut published by Quick Launch whose intent is the app's own launcher activity.
 
+**Opening** (`PanelEntrance`): the first frame shows the search box as a pill, and the card then grows to its real
+height while the results fade in and the window's dimming comes up. The card changes size through layout rather than
+being clipped or faded, because One UI's blur follows a view's bounds but not its clipping or transparency; the content
+is measured once, so a frame costs next to nothing. The keyboard's height is remembered per screen size and kept free
+from the first frame (`PanelFrame.expectKeyboard`), so the card doesn't shrink when the keyboard arrives.
+
 **Back** is registered above the keyboard (`BackGesture`, `SearchInput` for Android 12 and older): one swipe closes
 the panel, keyboard and all. The keyboard's own hide button, and scrolling the results, only put the keyboard away.
 
@@ -147,6 +153,7 @@ assist/               the digital assistant service and its session, ScreenConte
 
 ui/LauncherPanel      the panel: box, results, keys, opening things
 ui/PanelFrame         where the card sits: insets, keyboard, folding, columns
+ui/PanelEntrance      the opening animation
 ui/PanelGlass         what it looks like: GlassCard, OneUiBlur, darkness behind
 ui/FlowController     action mode ("Message · Mom"), step by step
 ui/ResultsView        rows, app grids and chip lines from pools; ResultRow, ResultsScroll

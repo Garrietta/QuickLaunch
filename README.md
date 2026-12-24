@@ -92,6 +92,9 @@ it, and over that a solid shape in your wallpaper's color. ⚙ › Look has a li
 with sliders for the blur, the color and how dark the screen behind gets, ready-made looks, and the choice of
 leaving the rest of the screen clear or blurring it too. The box can also sit just above the keyboard.
 
+It opens by dropping in the search box and unfolding the results under it, in 0.3 seconds; you can type from the
+first frame. Android's own animation settings apply: turned off, it simply appears.
+
 The Home screen bar asks One UI Home for that same glass. If the blur doesn't look right, ⚙ › Look › *Blur
 details* shows what One UI reported, ready to copy.
 

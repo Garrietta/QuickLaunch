@@ -35,8 +35,9 @@ class OverlayController(private val app: QuickLaunchApp) {
     private var root: OverlayRootView? = null
     private var panel: LauncherPanel? = null
     private var blurListener: Consumer<Boolean>? = null
-    /** How dark the screen behind is, as the panel wants it. */
-    private var dim = 0.3f
+    /** How dark and how blurred the screen behind is, as the panel wants it. */
+    private var dim = 0f
+    private var blurRadius = 0
 
     val isShowing: Boolean get() = root != null
 
@@ -74,7 +75,7 @@ class OverlayController(private val app: QuickLaunchApp) {
             override fun dismiss() = hide()
             override fun onDragStarted() = setPassThrough(true)
             override fun onDragCancelled() = setPassThrough(false)
-            override fun setDim(amount: Float) = applyDim(amount)
+            override fun setBehind(dim: Float, blurRadius: Int) = applyBehind(dim, blurRadius)
         }
         val newPanel = LauncherPanel(app, newRoot, host)
         newRoot.onKey = { newPanel.handleKey(it) }
@@ -216,7 +217,6 @@ class OverlayController(private val app: QuickLaunchApp) {
         var blur = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !OneUiBlur.usable(app)) {
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            lp.blurBehindRadius = panel.systemBlurRadius
             blur = wm.isCrossWindowBlurEnabled
             var known = blur
             val listener = Consumer<Boolean> { enabled ->
@@ -230,6 +230,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         }
         panel.applyGlass(blur)
         lp.dimAmount = dim
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lp.blurBehindRadius = blurRadius
         return lp
     }
 
@@ -250,12 +251,14 @@ class OverlayController(private val app: QuickLaunchApp) {
         if (!enabled) panel?.input?.requestFocus()
     }
 
-    private fun applyDim(amount: Float) {
-        if (dim == amount) return
-        dim = amount
+    private fun applyBehind(dim: Float, blurRadius: Int) {
+        if (this.dim == dim && this.blurRadius == blurRadius) return
+        this.dim = dim
+        this.blurRadius = blurRadius
         val r = root ?: return
         val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
-        lp.dimAmount = amount
+        lp.dimAmount = dim
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lp.blurBehindRadius = blurRadius
         wm.updateViewLayout(r, lp)
     }
 
