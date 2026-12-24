@@ -25,6 +25,26 @@ def hide_keyboard():
     sh('input tap 112 1910')  # its own button for that
 
 
+def until(met, seconds=20):
+    """The emulator is slow at times, so wait for things rather than for a while."""
+    end = time.time() + seconds
+    while not met() and time.time() < end:
+        time.sleep(0.7)
+    return met()
+
+
+def settled():
+    """The card, once it has stopped moving."""
+    before = None
+    for _ in range(12):
+        now = card()
+        if now == before and now[0] >= 0:
+            break
+        before = now
+        time.sleep(0.7)
+    return now
+
+
 prefs(**BASE, **DONE)
 show('')
 time.sleep(15)  # the emulator is still busy starting up
@@ -44,20 +64,22 @@ for bottom in (True, False):
         name = f"box at the {'bottom' if bottom else 'top'}, '{q}'"
         prefs(**BASE, **DONE, bar_bottom=bottom)
         show('')
-        time.sleep(4)
-        for _ in range(4):  # again, and more than once if a busy emulator has yet to bring up its keyboard
+        until(keyboard_up)
+        for _ in range(4):  # opened again while open; and once more if the keyboard took so long that the list grew without it
             show(q)
+            until(keyboard_up)
             time.sleep(4)
-            if keyboard_up():
+            tight, had = settled(), rows()
+            if keyboard_up() and had and not any(more in had for more in ('More apps]', 'Search in]')):
                 break
         expect(f'{name}: keyboard is up', keyboard_up())
-        tight, had = card(), rows()
         tag = f"{'bottom' if bottom else 'top'}-{q or 'empty'}"
         shot(f'10-{tag}-keyboard', 0, log=False)
         clear_log()
         hide_keyboard()
+        until(lambda: not keyboard_up())
         time.sleep(3)
-        wide, has = card(), rows()
+        wide, has = settled(), rows()
         shot(f'11-{tag}-room', 0.5, log=bottom)
         slide = [tuple(map(int, m)) for m in re.findall(r'slide: keyboard (\d+), card (\d+)\.\.(\d+)', app_log())]
         say(f'{name}: card {tight} -> {wide}, rows {len(had.splitlines())} -> {len(has.splitlines())}, on the way: {slide[:3]} … {slide[-2:]}')
@@ -70,8 +92,7 @@ for bottom in (True, False):
         if slide:
             expect(f'{name}: the top edge stays put on the way', max(t for _, t, _ in slide) <= tight[0] + 4, str(slide)[:600])
         sh(f"input tap 500 {wide[1] - 70 if bottom else wide[0] + 70}")  # into the search box
-        time.sleep(3)
-        expect(f'{name}: a tap on the box brings the keyboard back', keyboard_up())
+        expect(f'{name}: a tap on the box brings the keyboard back', until(keyboard_up))
         clear_of_keyboard(f'after coming back, {name}')
         home()
 flush_shots()
