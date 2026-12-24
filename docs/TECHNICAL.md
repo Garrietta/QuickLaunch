@@ -38,7 +38,9 @@ from the long press starts the same system drag a launcher uses, so Android show
 **Opening** (`PanelEntrance`): the first frame shows the search box as a pill, and the card then grows to its real
 height while the results fade in and the window's dimming comes up. The card changes size through layout rather than
 being clipped or faded, because One UI's blur follows a view's bounds but not its clipping or transparency; the content
-is measured once, so a frame costs next to nothing. The keyboard's height is remembered per screen size and kept free
+is measured once, so a frame costs next to nothing. A frame that comes late makes the rest of it later, not faster, since
+a pause goes unnoticed and a jump doesn't. What can wait does (warming up icons), and what Android may take its time with
+isn't asked on the main thread (the clipboard). The keyboard's height is remembered per screen size and kept free
 from the first frame (`PanelFrame.expectKeyboard`), so the card doesn't shrink when the keyboard arrives. The place is
 kept until the keyboard has come to rest, not just until Android says that it is there: on One UI 9 the panel often
 hears that first, and only then does the keyboard slide in from below.
@@ -78,6 +80,10 @@ chosen under an older version, the button opens `EntryActivity` through `ACTION_
 service bound, so there is no cold start. The session shows no UI of its own: it opens the overlay and waits up to
 2.5 s for the picture of the screen, which `ScreenContext` holds in memory until the panel closes. The role also
 allows `LauncherApps.getShortcuts`; without it, `Shortcuts` reads apps' fixed shortcuts from their manifests.
+
+Android 17 leaves *Use screenshot* off when an assistant is chosen, and then tells the session that there is no picture
+even before showing it. A session that hides itself on that news takes back its own showing, and the button does nothing.
+So it is hidden only once it has been shown.
 
 ## Samsung's Finder button
 

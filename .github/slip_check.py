@@ -107,8 +107,9 @@ for s in ('plain', 'bar'):
     again(f'{s}, two taps')
 
 # The panel is put away with Back or Home, and the next tap follows on its heels. One that comes before it is gone is for it.
-for code, called in ((4, 'Back'), (3, 'Home')):
-    for gap in (30, 60, 100, 150, 200, 300, 450):
+# Android passes on the news of Home half a second late.
+for code, called, wait in ((4, 'Back', 0), (3, 'Home', 500)):
+    for gap in (wait + g for g in (30, 60, 100, 150, 200, 300, 450)):
         fingers(tap_at(BAR))
         time.sleep(2.5)
         if not panel_open():
@@ -117,7 +118,8 @@ for code, called in ((4, 'Back'), (3, 'Home')):
         fingers(f'key:{code}', gap, tap_at(BAR))
         time.sleep(0.5)
         gone, down = between('KEY', 'overlay closed'), between('KEY', 'FINGER DOWN')
-        early = gone is None or down is None or down < gone + 30
+        # The panel's keyboard is still going then, and faster than that nobody is.
+        early = gone is None or down is None or down < gone + 120
         outcome(f'{called} and a tap', f'{gap} ms later (closed after {gone} ms, touched after {down})', may_be_lost=early)
     again(f'{called} and a tap')
 

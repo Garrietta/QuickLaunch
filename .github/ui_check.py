@@ -76,6 +76,14 @@ frames('opening')
 shot('81-opened', 0.5, log=False)
 home()
 
+# A link that was copied is offered first, anything else isn't.
+for text, link in (('https://www.example.org/page', True), ('a word', False)):
+    sh(f"am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.CLIP --es text '{text}'")
+    sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
+    time.sleep(4)
+    expect(f'copied “{text}”: {"offered" if link else "not offered"}', ('example.org' in rows()) == link, rows()[:300])
+    home()
+
 # Room above a taller keyboard, with some history.
 home()
 prefs(**BASE, **DONE)
@@ -202,6 +210,24 @@ say(sh(f'cmd role add-role-holder android.app.role.ASSISTANT {PKG}'))
 time.sleep(4)
 vis = sh('settings get secure voice_interaction_service')
 expect('selectable as the full digital assistant', PKG in vis, vis)
+
+
+def share_screen(on):
+    """As in the settings of the assistant app. Android 17 starts out with it off."""
+    for what in ('screenshot', 'structure'):
+        sh(f'settings put secure assist_{what}_enabled {int(on)}')
+
+
+share_screen(False)
+opened = []
+for _ in range(3):
+    key(219)
+    time.sleep(4)
+    opened.append(panel_open())
+    key(4)
+    time.sleep(1.5)
+expect('the assistant button opens the panel every time, also without a picture of the screen', all(opened), str(opened) + assistant())
+share_screen(True)
 clear_log()
 key(219)
 time.sleep(5)

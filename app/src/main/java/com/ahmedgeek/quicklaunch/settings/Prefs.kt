@@ -134,4 +134,7 @@ class Prefs(context: Context) {
 
     /** Setup suggestions the user waved away. */
     var dismissedSetup by names("setup_dismissed", emptySet())
+
+    /** Not a choice made here: the last time it opened as the assistant, Android said not to share the screen with it. */
+    var screenWithheld by flag("screen_withheld", false)
 }

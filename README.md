@@ -69,7 +69,8 @@ notification; copy or edit a search. Long-press an app and keep dragging to open
   another app's chat, so a small accessibility service does it. It sleeps until Quick Launch hands text to an
   app, watches only that app for a few seconds, and taps Send only if the box holds exactly what you typed.
 - **Ask about your screen:** with Quick Launch as your digital assistant, opening it with the side
-  button or corner swipe offers to send a picture of the screen to an assistant or to Google Lens.
+  button or corner swipe offers to send a picture of the screen to an assistant or to Google Lens. Android 17 wants
+  that allowed first: the switch for screenshots is where you chose the assistant app.
 - Apps named **Muse** or **Droid** count as assistants too. Change the names, or add any app that takes
   shared text, in settings.
 

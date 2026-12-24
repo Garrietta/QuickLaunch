@@ -7,6 +7,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -113,6 +115,10 @@ class AgentReceiver : BroadcastReceiver() {
         }
         if (intent.action == "ql.testagent.WALLPAPER") {
             android.app.WallpaperManager.getInstance(context).setBitmap(scene())
+            return
+        }
+        if (intent.action == "ql.testagent.CLIP") {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Copied", intent.getStringExtra("text")))
             return
         }
         if (intent.action == "ql.testagent.COUNTDOWN") {
