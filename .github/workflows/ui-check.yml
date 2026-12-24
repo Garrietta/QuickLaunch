@@ -1,7 +1,7 @@
 name: UI check
 
 # Drives the app on an emulator the size of a folded Fold 8 and prints what it did, with screenshots, into
-# the job log, for reviewing changes without a phone.
+# the job logs, for reviewing changes without a phone.
 on:
   push:
     branches: [finder-search]
@@ -9,8 +9,14 @@ on:
 
 jobs:
   emulator:
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The app itself, how it uses the room without a keyboard, and Samsung's Finder on the Home screen opening it.
+        check: [ui_check, room_check, finder_check]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -18,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew -Ptestagent :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :testagent:assembleDebug --no-daemon
+      - run: ./gradlew -Ptestagent :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :testagent:assembleDebug :testhome:assembleDebug --no-daemon
       - run: python3 -m pip install --quiet --break-system-packages pillow
       - name: Enable KVM
         run: |
@@ -38,4 +44,4 @@ jobs:
           pre-emulator-launch-script: |
             sed -i '/hw.keyboard/d' ~/.android/avd/test.avd/config.ini && echo 'hw.keyboard=no' >> ~/.android/avd/test.avd/config.ini
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: python3 .github/ui_check.py
+          script: python3 .github/${{ matrix.check }}.py

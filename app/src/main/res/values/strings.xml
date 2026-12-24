@@ -32,9 +32,18 @@
     <string name="a11y_label">Quick Launch keyboard shortcut</string>
     <string name="a11y_summary">Ctrl+Space opens Quick Launch from anywhere</string>
     <string name="a11y_description">Lets Quick Launch open when you press Ctrl+Space on a physical keyboard, from any app. Quick Launch only listens for that key combination. It does not read screen content, observe your activity, or receive any other accessibility events.</string>
-    <string name="shortcut_restricted_tip">Find “Quick Launch keyboard shortcut” under Installed apps. If the switch says “Restricted setting”: open Quick Launch’s App info › ⋮ › Allow restricted settings, then try again.</string>
+    <string name="shortcut_restricted_tip">Find “%1$s” under Installed apps. If the switch says “Restricted setting”: open Quick Launch’s App info › ⋮ › Allow restricted settings, then try again.</string>
+
+    <!-- Samsung's Finder button opens Quick Launch. -->
+    <string name="finder_label">Quick Launch Finder button</string>
+    <string name="finder_summary">Samsung’s Finder button on the Home screen opens Quick Launch</string>
+    <string name="finder_description">When you tap Samsung’s Finder button or bar on the Home screen, Quick Launch opens instead of Finder. The bar’s microphone searches in Quick Launch, too. Hold it for Finder itself.\n\nTo do that, this service is told which window comes to the front, and while the Home screen is showing it looks for the Finder button among what’s on it. It looks into no other app. It puts an invisible button of its own over Samsung’s, passes on swipes that start there, and closes Finder if it opens anyway. Nothing is stored or sent.</string>
 
     <!-- Prominent disclosure for the AccessibilityService API, shown before the Settings hand-off. -->
+    <string name="disclosure_finder_title">Samsung’s Finder button opens Quick Launch</string>
+    <string name="disclosure_finder_why">One UI has no setting for this, so Quick Launch uses Android’s Accessibility Service API: while the Home screen is showing, it lays an invisible button over Samsung’s Finder button or bar. A tap opens Quick Launch, the bar’s microphone searches in it by voice, and holding it still opens Finder.</string>
+    <string name="disclosure_finder_data">To know where the button is, the service looks at what’s on the Home screen, and it’s told which window comes to the front. It looks into no other app, and nothing it sees is stored or sent. You can turn it off at any time in Settings › Accessibility.</string>
+    <string name="disclosure_finder_next">Continue, then turn on “Quick Launch Finder button” under Settings › Accessibility › Installed apps.</string>
     <string name="disclosure_title">Open with Ctrl+Space from any app</string>
     <string name="disclosure_why">Quick Launch uses Android’s Accessibility Service API for one purpose: to notice when you press Ctrl+Space on a physical keyboard while you are in another app, so it can open the search card. Android offers no other way for an app to see a keyboard shortcut before the system handles it.</string>
     <string name="disclosure_data">The service receives only that key combination. It does not read screen content, see what you type, observe your activity in other apps, or receive any other accessibility events. No personal or sensitive data is collected, stored, or shared. This feature is optional and can be turned off at any time in Settings › Accessibility.</string>

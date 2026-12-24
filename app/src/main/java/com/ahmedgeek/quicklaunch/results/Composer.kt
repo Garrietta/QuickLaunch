@@ -37,6 +37,9 @@ import java.util.Locale
  * Typing the name of an app gives, top down: the app, what you can do with it, its latest notification,
  * its website, other apps, and then everything else. Typing anything else gives the web search first,
  * your assistants, then suggestions. Answers, typed instructions and people come before all of that.
+ *
+ * With the keyboard put away there is room for more (`roomy`). More always goes after what is there
+ * already, so the list only gets longer and nothing in it moves.
  */
 class Composer(private val app: QuickLaunchApp) {
     private val prefs = app.prefs
@@ -50,7 +53,7 @@ class Composer(private val app: QuickLaunchApp) {
     // ---- Nothing typed -------------------------------------------------------------------------
 
     /** [apps]: pinned first, then the most used. */
-    fun empty(link: String?, apps: List<AppEntry>, columns: Int, hardwareKeyboard: Boolean): List<Section> {
+    fun empty(link: String?, apps: List<AppEntry>, columns: Int, hardwareKeyboard: Boolean, roomy: Boolean): List<Section> {
         suggestFor = null
         val out = ArrayList<Section>(8)
         if (link != null) out.add(Section(listOf(rows.link(link))))
@@ -70,6 +73,7 @@ class Composer(private val app: QuickLaunchApp) {
             val trends = app.trends.list.filter { it.query.lowercase(Locale.ROOT) !in seen }.take(12)
             out.add(Section(trends.map { Result("trend|${it.query}", it.query, IconSpec.Glyph(R.drawable.ic_trending), Target.WebSearch(it.query)) }, Layout.CHIPS))
         }
+        if (roomy) out.add(Section(apps.drop(columns * 2).map { rows.app(it) }, Layout.GRID, title = "More apps", maxLines = MORE_APP_LINES))
         return out
     }
 
@@ -101,7 +105,7 @@ class Composer(private val app: QuickLaunchApp) {
     // ---- Something typed -----------------------------------------------------------------------
 
     /** [apps] and [scores] as [Ranker] left them, best first. */
-    fun typed(raw: String, apps: List<AppEntry>, scores: IntArray, columns: Int): List<Section> {
+    fun typed(raw: String, apps: List<AppEntry>, scores: IntArray, columns: Int, roomy: Boolean): List<Section> {
         val cmd = CommandParser.parse(raw)
         val searching = cmd?.verb == Verb.SEARCH && cmd.rest.isNotEmpty() // "google fold 8 cases"
         val typed = if (searching) cmd!!.rest.trim() else raw.trim()
@@ -204,8 +208,13 @@ class Composer(private val app: QuickLaunchApp) {
         for (s in its) more.put(rows.site(s.text, s.description))
         if (sites.isEmpty() && winner == null) for ((_, host) in Sites.knownByPrefix(qt, 1)) more.put(rows.site(Sites.urlFor(host), null))
         var searches = 0
+        val later = ArrayList<Suggestion>()
         for (s in live.items) {
-            if (s.navigation || searches >= 7) continue
+            if (s.navigation) continue
+            if (searches >= 7) {
+                later.add(s)
+                continue
+            }
             if (searches == 3) for (a in about) more.put(rows.site(a.text, a.description))
             if (s.text.lowercase(Locale.ROOT) == lower) {
                 // Nothing new to search for, but it may say what this is ("American singer-songwriter").
@@ -235,7 +244,35 @@ class Composer(private val app: QuickLaunchApp) {
             out.add(Section(more))
         }
         if (winner == null && strong.isEmpty() && likely.isEmpty()) out.add(Section(weak.take(columns).map { rows.app(it) }, Layout.GRID))
-        return usualFirst(out, app.picks.favorite(qt))
+        val list = usualFirst(out, app.picks.favorite(qt))
+        if (!roomy || private) return list
+        for (s in list) for (r in s.results) used.add(r.key)
+        return list + more(typed, qt, strong + likely, later, used)
+    }
+
+    /** Whatever else there is for [typed] that isn't in the list yet, going by [used]. */
+    private fun more(typed: String, qt: String, apps: List<AppEntry>, later: List<Suggestion>, used: MutableSet<String>): List<Section> {
+        fun fresh(results: List<Result>) = results.filter { used.add(it.key) }
+        val out = ArrayList<Section>(5)
+        if (typed.length >= 3) {
+            if (prefs.askChips) out.add(Section(fresh(app.assistants.list.map { rows.askChip(it, typed) }), Layout.CHIPS, lead = "Ask"))
+            if (used.none { it.startsWith("answer|") }) {
+                out.add(Section(fresh(commands.searches(8).filter { it.key !in used }.map { rows.searchIn(it, typed) }), Layout.CHIPS, lead = "Search in"))
+            }
+        }
+        val local = ArrayList<Result>()
+        if (qt.length >= 2) {
+            if (prefs.searchContacts && app.contacts.permitted()) app.contacts.search(qt, ContactsIndex.Need.ANY, 10).forEach { local.add(rows.contact(it)) }
+            if (prefs.searchNotifications) app.notifications.search(qt, 8, emptySet()).forEach { local.add(rows.notification(it)) }
+            if (prefs.searchSettings) SettingsCatalog.search(qt, 8).forEach { local.add(rows.setting(it)) }
+        }
+        out.add(Section(fresh(local)))
+        out.add(Section(fresh(apps.map { rows.app(it) }), Layout.GRID, maxLines = 2))
+        // The rest of the searches, then those that go on with another word.
+        val lower = typed.lowercase(Locale.ROOT)
+        val further = (later + app.suggest.following(typed)).filter { !it.navigation && it.text.lowercase(Locale.ROOT) != lower }
+        out.add(Section(fresh(further.map { rows.suggestion(it, typed) })))
+        return out
     }
 
     /**
@@ -327,12 +364,12 @@ class Composer(private val app: QuickLaunchApp) {
 
     // ---- Filling in an action ------------------------------------------------------------------
 
-    fun flow(state: FlowState, raw: String): List<Section> {
+    fun flow(state: FlowState, raw: String, roomy: Boolean): List<Section> {
         val text = raw.trim()
         val spec = state.spec
         val list = ArrayList<Result>()
         when (state.current.kind) {
-            StepKind.CONTACT_PHONE, StepKind.CONTACT_EMAIL -> people(state, text, list)
+            StepKind.CONTACT_PHONE, StepKind.CONTACT_EMAIL -> people(state, text, if (roomy) 30 else 8, list)
             StepKind.SUBJECT -> list.add(
                 Result("next", "Next: write the message", IconSpec.Glyph(R.drawable.ic_email), Target.FlowNext, subtitle = text.ifEmpty { "No subject" }),
             )
@@ -387,7 +424,7 @@ class Composer(private val app: QuickLaunchApp) {
         return listOf(Section(list))
     }
 
-    private fun people(state: FlowState, text: String, list: MutableList<Result>) {
+    private fun people(state: FlowState, text: String, max: Int, list: MutableList<Result>) {
         val email = state.current.kind == StepKind.CONTACT_EMAIL
         if (text.isNotEmpty() && (if (email) ContactsIndex.looksLikeEmail(text) else ContactsIndex.looksLikePhone(text))) {
             list.add(Result("addr|$text", "Use $text", IconSpec.Glyph(state.spec.glyph), Target.PickAddress(text)))
@@ -397,7 +434,7 @@ class Composer(private val app: QuickLaunchApp) {
             return
         }
         app.contacts.ensureLoaded()
-        val found = app.contacts.search(TextNormalizer.normalize(text), if (email) ContactsIndex.Need.EMAIL else ContactsIndex.Need.PHONE, 8)
+        val found = app.contacts.search(TextNormalizer.normalize(text), if (email) ContactsIndex.Need.EMAIL else ContactsIndex.Need.PHONE, max)
         for (c in found) {
             if (email) {
                 for (a in c.emails.take(2)) list.add(Result("pick|${c.id}|$a", c.name, IconSpec.Person(c), Target.PickContact(c, a), subtitle = a))
@@ -442,6 +479,9 @@ class Composer(private val app: QuickLaunchApp) {
     companion object {
         /** Stands in for a query when remembering which quick actions get used. */
         const val QUICK = "·quick"
+
+        /** Lines of further app icons when there is room; more than fit, to scroll through. */
+        const val MORE_APP_LINES = 8
 
         /** Apps whose own job is one of the built-in actions: their suggested action. */
         private val APP_FLOWS: Map<String, () -> FlowSpec> = mapOf(

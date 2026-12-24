@@ -10,6 +10,8 @@ import android.os.Build
 import android.provider.Settings
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
+import com.ahmedgeek.quicklaunch.finder.FinderButton
+import com.ahmedgeek.quicklaunch.finder.FinderService
 import com.ahmedgeek.quicklaunch.notify.NotificationListener
 import com.ahmedgeek.quicklaunch.shortcut.AutoSendService
 import com.ahmedgeek.quicklaunch.shortcut.KeyboardShortcutService
@@ -37,16 +39,21 @@ enum class SetupStep(
     NOTIFICATIONS("notifications", "Search notifications", "Find and answer them from here", R.drawable.ic_notification),
     CONTACTS("contacts", "Find people by name", "To message, call and email from here", R.drawable.ic_person),
     USAGE("usage", "Put your most used apps first", "Reads how often you open each app", R.drawable.ic_insights),
+    FINDER("finder", "Open with Samsung’s Finder button", "The one on your Home screen", R.drawable.ic_search),
     ASSISTANT("assistant", "Open with the side button", "Make it your digital assistant", R.drawable.ic_assistant),
     AUTO_SEND("autosend", "Send prompts right away", "Presses Send in the AI app for you", R.drawable.ic_send, suggest = false),
     KEYBOARD("keyboard", "Open with Ctrl+Space", "From any app, on a physical keyboard", R.drawable.ic_keyboard, suggest = false),
     ;
+
+    /** Whether this phone has what it is about. */
+    fun isOffered(context: Context): Boolean = this != FINDER || FinderButton.isOffered(context)
 
     fun isDone(context: Context): Boolean = when (this) {
         OVERLAY -> Settings.canDrawOverlays(context)
         NOTIFICATIONS -> QuickLaunchApp.get(context).notifications.permitted()
         CONTACTS -> QuickLaunchApp.get(context).contacts.permitted()
         USAGE -> QuickLaunchApp.get(context).index.usagePermitted()
+        FINDER -> FinderService.isEnabled(context)
         ASSISTANT -> assistantState(context) != AssistantState.OFF
         AUTO_SEND -> AutoSendService.isEnabled(context)
         KEYBOARD -> KeyboardShortcutService.isEnabled(context)
@@ -62,7 +69,8 @@ enum class SetupStep(
             USAGE -> start(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkg)) || start(context, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             ASSISTANT -> start(context, Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) || start(context, Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             AUTO_SEND -> start(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            KEYBOARD -> start(context, Intent(context, ShortcutDisclosureActivity::class.java))
+            FINDER -> start(context, ShortcutDisclosureActivity.intent(context, forFinder = true))
+            KEYBOARD -> start(context, ShortcutDisclosureActivity.intent(context, forFinder = false))
         }
     }
 
@@ -93,7 +101,7 @@ enum class SetupStep(
         fun next(context: Context, prefs: Prefs, hardwareKeyboard: Boolean): SetupStep? {
             val dismissed = prefs.dismissedSetup
             if (hardwareKeyboard && KEYBOARD.id !in dismissed && !KEYBOARD.isDone(context)) return KEYBOARD
-            return entries.firstOrNull { it.suggest && it.id !in dismissed && !it.isDone(context) }
+            return entries.firstOrNull { it.suggest && it.id !in dismissed && !it.isDone(context) && it.isOffered(context) }
         }
 
         const val READ_CONTACTS = Manifest.permission.READ_CONTACTS

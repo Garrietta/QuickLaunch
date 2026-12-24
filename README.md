@@ -32,6 +32,9 @@ films and places. ↖ puts a suggestion in the box so you can keep typing.
 It forgives a typo (`calender` opens Calendar), and learns: what you pick a couple of times for the same
 letters goes first.
 
+**Put the keyboard away** (its hide button, or just pull at the results) and the box grows down to the bottom of
+the screen with more of everything: more apps, people and settings, other apps to search in, further searches.
+
 ### Answers
 
 `12*7`, `200 * 15%`, `5 miles in km`, `how many ml in a cup`, `72f`, `100 usd to eur`, `£50`,
@@ -72,17 +75,20 @@ notification; copy or edit a search. Long-press an app and keep dragging to open
 
 ## Make it your phone's search (Galaxy Z Fold 8 / One UI 9)
 
-One UI's Finder bar is built into the Home screen and can't be pointed at another app, so:
-
-1. **Home screen bar:** pinch the Home screen › Settings › *Show search on Home screen* › turn Finder off.
+1. **Samsung's own Finder button or bar:** ⚙ › *Finder button on the Home screen* › Turn on. A tap on it then opens
+   Quick Launch, whether it is the button next to Google's box or the wide bar, whose microphone then searches in Quick
+   Launch as well. Hold it when you want Finder itself. One UI has no setting for this and starts no app that could be
+   swapped, so a small accessibility service lays an invisible button over Samsung's
+   ([how it works](docs/TECHNICAL.md#samsungs-finder-button)).
+2. **Or a bar of its own:** pinch the Home screen › Settings › *Show search on Home screen* › turn Finder off.
    Then ⚙ › *Search bar on the Home screen* › Add, and drop it where Finder was.
-2. **Side button and corner swipe:** ⚙ › *Side button and corner swipe* › choose Quick Launch as the digital
+3. **Side button and corner swipe:** ⚙ › *Side button and corner swipe* › choose Quick Launch as the digital
    assistant app. This also keeps it ready in memory, and lets it show apps' shortcuts and ask about your
    screen. If you chose it before version 2.1, pick *None* once and then Quick Launch again.
-3. **Your own gestures:** point any gesture app (or Good Lock's One Hand Operation+) at Quick Launch, or
+4. **Your own gestures:** point any gesture app (or Good Lock's One Hand Operation+) at Quick Launch, or
    at a link: `quicklaunch://search?q=weather`, `quicklaunch://ask?to=claude&q=summarize%20this`,
    `quicklaunch://action/timer`, `quicklaunch://settings`.
-4. **Quick settings button**, **Share › Search with Quick Launch**, and **Quick Launch** in the text
+5. **Quick settings button**, **Share › Search with Quick Launch**, and **Quick Launch** in the text
    selection menu open it too.
 
 ## Look
@@ -129,8 +135,9 @@ publishes the APK as the `latest` release. Builds are signed with one key kept i
 it for good, add repository secrets `SIGNING_KEYSTORE_B64` (base64 of a .jks with alias `quicklaunch`) and
 `SIGNING_KEYSTORE_PASSWORD`.
 
-The *UI check* workflow drives a debug build on an emulator the size of a folded Fold 8: what it shows for a
-list of queries, whether hand-offs, replies and the assistant work, and screenshots, all in the job log.
+The *UI check* workflow drives a debug build on emulators the size of a folded Fold 8: what it shows for a
+list of queries, whether hand-offs, replies, the assistant and Samsung's Finder button work (on a stand-in for One UI
+Home), and screenshots, all in the job logs.
 
 ## License
 

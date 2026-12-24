@@ -7,7 +7,12 @@ package com.ahmedgeek.quicklaunch.actions
 class AppSearch(val packageName: String, val label: String, val template: String?) {
     val key: String get() = "appsearch|$packageName"
 
+    /** A browser's: the same web search the panel offers anyway. */
+    val isWeb: Boolean get() = template != null && WEB.any { template.startsWith(it) }
+
     companion object {
+        private val WEB = listOf("https://www.google.com/search", "https://search.brave.com/")
+
         /** Package -> search link with %s for the encoded query. */
         val TEMPLATES: Map<String, String> = mapOf(
             "com.google.android.youtube" to "https://www.youtube.com/results?search_query=%s",

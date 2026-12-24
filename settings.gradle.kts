@@ -15,8 +15,11 @@ dependencyResolutionManagement {
 rootProject.name = "QuickLaunch"
 include(":app")
 
-// The emulator check's stand-in AI chat app (./gradlew -Ptestagent ...). Never part of a normal build.
+// The emulator check's stand-ins for an AI chat app and for One UI Home (./gradlew -Ptestagent ...). Never part
+// of a normal build.
 if (providers.gradleProperty("testagent").isPresent) {
-    include(":testagent")
-    project(":testagent").projectDir = file(".github/testagent")
+    for (name in listOf("testagent", "testhome")) {
+        include(":$name")
+        project(":$name").projectDir = file(".github/$name")
+    }
 }

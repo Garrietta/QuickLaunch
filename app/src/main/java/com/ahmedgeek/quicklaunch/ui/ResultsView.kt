@@ -198,10 +198,11 @@ class ResultsView @JvmOverloads constructor(
                 }
             }
         }
-        if (!sameChildren()) {
-            removeAllViews()
-            for (v in desired) addView(v)
-        }
+        // What is in place already stays: a list that only got longer doesn't move, not even under a finger.
+        var same = 0
+        while (same < childCount && same < desired.size && getChildAt(same) === desired[same]) same++
+        if (same < childCount) removeViews(same, childCount - same)
+        for (i in same until desired.size) addView(desired[i])
         selectedIndex = -1
     }
 
@@ -217,12 +218,6 @@ class ResultsView @JvmOverloads constructor(
         loader.peek(key)?.let { return it }
         loader.request(r.icon, key, onIcon)
         return null
-    }
-
-    private fun sameChildren(): Boolean {
-        if (childCount != desired.size) return false
-        for (i in desired.indices) if (getChildAt(i) !== desired[i]) return false
-        return true
     }
 
     /** Called on main when an icon finishes loading; applies to everything still showing that key. */

@@ -11,6 +11,7 @@ import com.ahmedgeek.quicklaunch.actions.Flows
 import com.ahmedgeek.quicklaunch.actions.TimeParser
 import com.ahmedgeek.quicklaunch.actions.Verb
 import com.ahmedgeek.quicklaunch.index.AppEntry
+import com.ahmedgeek.quicklaunch.search.Ranker
 import com.ahmedgeek.quicklaunch.search.TextNormalizer
 import java.time.LocalDateTime
 
@@ -162,6 +163,14 @@ class Commands(private val app: QuickLaunchApp, private val rows: Rows) {
         if (e.isWork) return null
         val pkg = e.component.packageName
         return AppSearch.TEMPLATES[pkg]?.let { AppSearch(pkg, e.label, it) }
+    }
+
+    /** Apps with a search of their own, the most used first. */
+    fun searches(max: Int): List<AppSearch> {
+        val now = System.currentTimeMillis()
+        return app.index.snapshot.mapNotNull { e -> searchOf(e)?.takeIf { !it.isWeb }?.let { e to it } }
+            .sortedByDescending { Ranker.popularity(it.first, now) }
+            .map { it.second }.distinctBy { it.packageName }.take(max)
     }
 
     private var labelSnapshot: List<AppEntry>? = null

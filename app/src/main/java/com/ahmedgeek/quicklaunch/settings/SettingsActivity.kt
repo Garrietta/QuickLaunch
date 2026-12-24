@@ -26,6 +26,7 @@ import com.ahmedgeek.quicklaunch.EntryActivity
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
 import com.ahmedgeek.quicklaunch.actions.Assistants
+import com.ahmedgeek.quicklaunch.finder.FinderService
 import com.ahmedgeek.quicklaunch.index.AppEntry
 import com.ahmedgeek.quicklaunch.results.Layout
 import com.ahmedgeek.quicklaunch.results.Section
@@ -173,7 +174,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun setup() {
-        val steps = SetupStep.entries.filter { it != SetupStep.KEYBOARD && it != SetupStep.ASSISTANT }
+        val steps = SetupStep.entries.filter { it != SetupStep.KEYBOARD && it != SetupStep.ASSISTANT && it != SetupStep.FINDER }
         val missing = steps.filter { !it.isDone(this) }
         val shown = if (showAllSteps) steps else missing
         ui.group("Setup")
@@ -206,6 +207,18 @@ class SettingsActivity : Activity() {
 
     private fun ways() {
         ui.group("Ways to open it")
+        if (SetupStep.FINDER.isOffered(this)) {
+            val on = FinderService.isEnabled(this)
+            ui.row(
+                "Finder button on the Home screen",
+                when {
+                    !on -> "Samsung’s own button opens Quick Launch instead of Finder. Hold it for Finder."
+                    FinderService.hasFoundButton -> "Opens Quick Launch. Hold it for Finder."
+                    else -> "On, but the button hasn’t been found yet. Go to the Home screen once, then look here again."
+                },
+                value = if (on) "Details" else "Turn on", icon = R.drawable.ic_search, done = on && FinderService.hasFoundButton,
+            ) { if (on) finderDetails() else SetupStep.FINDER.open(this) }
+        }
         val state = SetupStep.assistantState(this)
         ui.row(
             "Side button and corner swipe",
@@ -217,8 +230,7 @@ class SettingsActivity : Activity() {
             value = if (state == AssistantState.BASIC) "Upgrade" else "Choose", icon = R.drawable.ic_assistant, done = state == AssistantState.FULL,
         ) { SetupStep.ASSISTANT.open(this) }
         ui.row(
-            "Search bar on the Home screen",
-            "Hide Finder's own bar in Home screen settings, then put this one in its place.", value = "Add", icon = R.drawable.ic_widget,
+            "Search bar on the Home screen", "A widget with the same glass as the search box.", value = "Add", icon = R.drawable.ic_widget,
         ) { addWidget() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ui.row("Quick settings button", null, value = "Add", icon = R.drawable.ic_tile) { addTile() }
@@ -384,15 +396,17 @@ class SettingsActivity : Activity() {
             .show()
     }
 
-    private fun blurDetails() {
-        val report = OneUiBlur.report(this)
-        AlertDialog.Builder(this)
-            .setTitle("Blur details")
-            .setMessage(report)
-            .setPositiveButton("Copy") { _, _ -> copy(report) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
+    private fun blurDetails() = details("Blur details", OneUiBlur.report(this)).show()
+
+    private fun finderDetails() = details("Finder button", FinderService.report(this))
+        .setNeutralButton("Turn off") { _, _ -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        .show()
+
+    private fun details(title: String, report: String): AlertDialog.Builder = AlertDialog.Builder(this)
+        .setTitle(title)
+        .setMessage(report)
+        .setPositiveButton("Copy") { _, _ -> copy(report) }
+        .setNegativeButton(android.R.string.cancel, null)
 
     private fun editNames() {
         val field = EditText(this)

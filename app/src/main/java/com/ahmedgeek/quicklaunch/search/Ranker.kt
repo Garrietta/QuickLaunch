@@ -38,18 +38,18 @@ object Ranker {
 
     /**
      * @param query already normalized via [TextNormalizer.normalizeQuery]
-     * @param out cleared and filled with at most [MAX_RESULTS] entries, best first
-     * @param scores when given (size >= [MAX_RESULTS]), receives the score of each entry in [out]
+     * @param out cleared and filled with at most [limit] entries, best first
+     * @param scores when given (size >= [limit]), receives the score of each entry in [out]
      * @param favorite key of the app usually picked for this query: it goes first if it matches at all
      * @param minuteOfDay local time, for an empty query: apps used around this time of day move up
      */
     fun rank(
         entries: List<AppEntry>, query: String, now: Long, out: MutableList<AppEntry>, scores: IntArray? = null, favorite: String? = null,
-        minuteOfDay: Int = -1,
+        minuteOfDay: Int = -1, limit: Int = MAX_RESULTS,
     ) {
         out.clear()
-        val topScore = IntArray(MAX_RESULTS)
-        val top = arrayOfNulls<AppEntry>(MAX_RESULTS)
+        val topScore = IntArray(limit)
+        val top = arrayOfNulls<AppEntry>(limit)
         var size = 0
 
         val empty = query.isEmpty()
@@ -62,15 +62,15 @@ object Ranker {
             // Insert into the sorted top array (descending), breaking ties deterministically.
             var pos = size
             while (pos > 0 && better(score, e, topScore[pos - 1], top[pos - 1]!!)) pos--
-            if (pos >= MAX_RESULTS) continue
-            val last = if (size < MAX_RESULTS) size else MAX_RESULTS - 1
+            if (pos >= limit) continue
+            val last = if (size < limit) size else limit - 1
             for (j in last downTo pos + 1) {
                 topScore[j] = topScore[j - 1]
                 top[j] = top[j - 1]
             }
             topScore[pos] = score
             top[pos] = e
-            if (size < MAX_RESULTS) size++
+            if (size < limit) size++
         }
         for (i in 0 until size) {
             out.add(top[i]!!)
@@ -92,7 +92,7 @@ object Ranker {
      * Blend of our own decayed launch count and device-wide usage. A never-launched app that you
      * use constantly ranks like ~2.5 recent Quick Launch launches; the tool's own history wins beyond that.
      */
-    private fun popularity(e: AppEntry, now: Long): Float {
+    fun popularity(e: AppEntry, now: Long): Float {
         val own = e.frecency?.decayed(now) ?: 0f
         return own + USAGE_WEIGHT * e.usage
     }

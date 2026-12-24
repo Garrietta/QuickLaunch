@@ -118,6 +118,9 @@ class LauncherPanel(
 
     private val hardwareKeyboard: Boolean get() = KeyboardUtil.hasHardwareKeyboard(res.configuration)
 
+    /** The keyboard has been put away: the results have the whole screen, so there can be more of them. */
+    private val roomy: Boolean get() = frame.roomy && !hardwareKeyboard
+
     private val iconCallback: (String, Bitmap) -> Unit = { key, bitmap ->
         results.onIconLoaded(key, bitmap)
         if (key == flow.state?.spec?.iconPackage?.let { "pkg|$it" }) showChip()
@@ -156,6 +159,9 @@ class LauncherPanel(
             results.columns = frame.columns
             if (active) refresh()
         }
+        frame.onKeyboardLate = { if (active && !launched) KeyboardUtil.showIme(input) }
+        // Even under a finger: the list only gets longer at its end.
+        frame.onRoomChanged = { if (active && !launched && roomy && !rowMenu.isShowing) compose() }
         rowMenu.onHide = { if (stale) refresh() }
         results.columns = frame.columns
 
@@ -291,6 +297,14 @@ class LauncherPanel(
         app.screen.clear()
     }
 
+    /** Opened again while open. Whatever did that takes the keyboard away for a moment, sooner or later. */
+    fun onShownAgain(initialQuery: String?) {
+        if (hardwareKeyboard) return onShown(initialQuery)
+        frame.expectKeyboard(unsettled = true)
+        onShown(initialQuery)
+        KeyboardUtil.showImeInstantly(input)
+    }
+
     /** Android 10+ releases the clipboard only to the focused window; hosts call this when focus arrives. */
     fun onWindowFocusGained() {
         if (active && !linkChecked) refreshLink()
@@ -345,23 +359,26 @@ class LauncherPanel(
         val began = System.nanoTime()
         Trace.beginSection("ql.compose")
         val state = flow.state
+        val roomy = roomy
         val sections: List<Section> = if (state != null) {
-            app.composer.flow(state, raw)
+            app.composer.flow(state, raw, roomy)
         } else {
             val entries = app.index.awaitSnapshot()
             val q = TextNormalizer.normalizeQuery(raw)
             val favorite = if (q.isBlank()) null else app.picks.favorite(q)
             // Only symbols typed ("?!", an emoji): nothing an app could be called.
             if (q.isBlank() && raw.isNotBlank()) apps.clear()
+            else if (q.isBlank() && roomy) Ranker.rank(entries, q, System.currentTimeMillis(), apps, minuteOfDay = minuteOfDay(), limit = frame.columns * (2 + Composer.MORE_APP_LINES))
             else Ranker.rank(entries, q, System.currentTimeMillis(), apps, scores, favorite, minuteOfDay())
-            if (raw.isBlank()) app.composer.empty(link, apps, frame.columns, hardwareKeyboard)
-            else app.composer.typed(raw, apps, scores, frame.columns)
+            if (raw.isBlank()) app.composer.empty(link, apps, frame.columns, hardwareKeyboard, roomy)
+            else app.composer.typed(raw, apps, scores, frame.columns, roomy)
         }
         Trace.endSection()
 
         val composed = System.nanoTime()
         Trace.beginSection("ql.bind")
         val keepKey = if (movedByKeys) results.resultAt(selected)?.key else null
+        if (roomy) frame.easeHeight()
         results.bind(sections, iconCallback)
         selected = when {
             keepKey != null -> (0 until results.count).firstOrNull { results.resultAt(it)?.key == keepKey } ?: firstEnabled()
@@ -382,7 +399,10 @@ class LauncherPanel(
         val ask = app.composer.suggestFor
         if (state == null && ask != null) {
             app.suggest.request(ask) { refresh() }
-            if (app.suggest.settled(ask)) scroll.floor = 0
+            if (app.suggest.settled(ask)) {
+                scroll.floor = 0
+                if (roomy) app.suggest.requestFollowing(ask) { refresh() }
+            }
             // The winner's shortcuts, if this is the first time it comes up.
             sections.firstOrNull { it.results.isNotEmpty() }?.results?.first()?.entry?.let { e -> app.shortcuts.load(e) { refresh() } }
         } else {

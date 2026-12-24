@@ -140,6 +140,34 @@ class SuggestClient(private val prefs: Prefs) {
         }
     }
 
+    // ---- Further searches ----------------------------------------------------------------------
+
+    /** The last query whose further searches were asked for, answered or not. */
+    private var furtherKey: String? = null
+
+    /** Searches that go on from [query] with another word ("fold 8" -> "fold 8 case"); none until they are here. */
+    fun following(query: String): List<Suggestion> = cache.get(key(prefs.engine, query) + " ")?.items ?: emptyList()
+
+    /** Main thread. Asks for those, once per query; [onResult] runs on main when there are any. */
+    fun requestFollowing(query: String, onResult: () -> Unit) {
+        val q = query.trim()
+        val engine = prefs.engine
+        val key = key(engine, q) + " "
+        if (!prefs.webSuggestions || q.isEmpty() || q.length > MAX_LENGTH || key == furtherKey || cache.get(key) != null) return
+        furtherKey = key
+        val rich = if (prefs.richSuggestions) engine.richUrl("$q ") else null
+        net.execute {
+            val body = Net.text(rich ?: engine.suggestUrl("$q "), TIMEOUT_MS)
+            val found = body?.let { if (rich != null) SuggestParser.parseRich(it) else SuggestParser.parse(it) }
+            if (found != null) {
+                Bg.main.post {
+                    cache.put(key, found)
+                    onResult()
+                }
+            }
+        }
+    }
+
     /** Main thread. What was asked for is no longer wanted. */
     fun cancel() {
         pending?.let { Bg.main.removeCallbacks(it) }

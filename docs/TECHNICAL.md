@@ -41,6 +41,12 @@ being clipped or faded, because One UI's blur follows a view's bounds but not it
 is measured once, so a frame costs next to nothing. The keyboard's height is remembered per screen size and kept free
 from the first frame (`PanelFrame.expectKeyboard`), so the card doesn't shrink when the keyboard arrives.
 
+**The keyboard goes, the card grows.** `PanelFrame` follows the keyboard's own animation
+(`WindowInsetsAnimation`), so the card's bottom edge goes down with it while the top edge stays put. The height in
+between is worked out from where it started and where it will end (`ResultsScroll.grown`), and the list is made longer
+before the first step: `Composer` only ever adds to its end, so nothing that was showing moves, not even under the
+finger that pulled at it. Another request asks for searches that go on with a further word.
+
 **Back** is registered above the keyboard (`BackGesture`, `SearchInput` for Android 12 and older): one swipe closes
 the panel, keyboard and all. The keyboard's own hide button, and scrolling the results, only put the keyboard away.
 
@@ -69,6 +75,44 @@ chosen under an older version, the button opens `EntryActivity` through `ACTION_
 service bound, so there is no cold start. The session shows no UI of its own: it opens the overlay and waits up to
 2.5 s for the picture of the screen, which `ScreenContext` holds in memory until the panel closes. The role also
 allows `LauncherApps.getShortcuts`; without it, `Shortcuts` reads apps' fixed shortcuts from their manifests.
+
+## Samsung's Finder button
+
+Since One UI 6 the Finder that opens from the Home screen is part of One UI Home; the separate Finder app is an empty
+shell. With One UI Home as the launcher, a tap on the button doesn't start an activity either: it switches the Home
+screen into another state (`FinderScreen`) of the same window. That rules out what usually works. There is no
+launch to intercept with a routine or with Shizuku, no component to swap for another, and no setting. A changed
+One UI Home can't replace the original without root, and next to it, under another name, it would lose the recent apps
+and gesture animations, which Android leaves to the system's own launcher.
+
+So the tap is taken before Home gets it. `FinderService`, an accessibility service, keeps an invisible window
+(`ButtonCover`) exactly over the button while it is showing:
+
+- **Where:** `FinderButton` looks for a tappable shape called *Finder*, in One UI Home's own word for it, no taller than
+  a button. One UI 9 has two kinds: a small one next to Google's box, and a bar across the screen with a microphone.
+  No coordinates or view names are assumed, since those change with the version, the grid and the side of the fold.
+  Whatever else is in the shape decides: small things at its far end are the microphone, anything larger is
+  somebody else's box, and a switch in the same line makes it a setting that happens to be called Finder.
+- **When:** window changes are always reported to the service, changes inside a window only while One UI Home is in
+  front. The cover goes as soon as the button does (app list, folder, notification shade, another app) and while the
+  panel is open. Android's list of windows lags by up to half a second, so the first word counts: Home reporting back
+  brings the cover back at once.
+- **The microphone** asks the phone's speech recognition (`VoiceActivity`, the same request One UI Home itself makes)
+  and searches for the answer in Quick Launch. A phone without any keeps Samsung's.
+- **Touches meant for something else** go on: every touch makes the service look again, a tap is handed on if the
+  button is gone, and a swipe that began on the button is repeated on the Home screen. Holding presses the real button.
+  The cover never goes away under a finger, and if a touch it hands on ends up on the cover again, because Android hadn't
+  moved it out of the way yet, it is handed on once more.
+- **If Finder opens anyway**, because a tap came too early, it is sent Back and Quick Launch opens.
+
+There may be a better way one day: Android 17 QPR2 has a role `android.app.role.SEARCH_ENGINE` (*Default search engine
+app*), and a Home screen that takes part shows that app's own widget as its fixed search bar. The role is only open to
+search engines on Google's list, apart from what `adb` can do, and as of December 2026 only the Pixel launcher is known
+to take part. The widget already says that it can be used like that (`widgetCategory="searchbox"`).
+
+⚙ › *Finder button on the Home screen* › Details shows whether the button was found, and otherwise lists what is on
+the lower part of the Home screen, without the names of your apps, ready to copy into a bug report.
+`.github/testhome` is a stand-in for One UI Home for trying all this on an emulator.
 
 ## Two ways it can appear
 
@@ -148,8 +192,10 @@ Material or RecyclerView: fewer classes to load on a cold start).
 QuickLaunchApp        Application: everything that outlives one showing of the panel
 EntryActivity         launcher entry, links, share, text selection; never draws, opens the panel
 LaunchActivity        fallback host for the panel (activity window)
+VoiceActivity         asks the phone's speech recognition, for the microphone in Samsung's Finder bar
 overlay/              OverlayController (TYPE_APPLICATION_OVERLAY window), OverlayRootView
 assist/               the digital assistant service and its session, ScreenContext
+finder/               Samsung's Finder button: FinderService, FinderButton (where it is), ButtonCover
 
 ui/LauncherPanel      the panel: box, results, keys, opening things
 ui/PanelFrame         where the card sits: insets, keyboard, folding, columns
@@ -176,11 +222,16 @@ Messages, prompts and other action text are never sent for suggestions (`Compose
 
 ## Checking it without a phone
 
-The *UI check* workflow installs a debug build on an emulator the size of a folded Fold 8 together with a small
-stand-in AI app (`.github/testagent`), runs `.github/ui_check.py`, and prints what the panel showed for each
-query, pass or fail for hand-offs, auto-send, replies, the assistant and Back, crashes, and the screenshots.
-`python3 .github/log_shots.py <job log> <directory>` turns those back into images. One UI's blur can't be
-checked this way; the emulator uses Android's own.
+The *UI check* workflow installs a debug build on three emulators the size of a folded Fold 8:
+
+- `.github/ui_check.py` goes through the app together with a small stand-in AI app (`.github/testagent`): what the
+  panel showed for each query, pass or fail for hand-offs, auto-send, replies, the assistant and Back.
+- `.github/room_check.py` puts the keyboard away and measures the card.
+- `.github/finder_check.py` tries Samsung's Finder button and bar on a stand-in for One UI Home (`.github/testhome`),
+  which builds them in seven different ways, since how One UI does it isn't known.
+
+They print crashes and screenshots into the job log; `python3 .github/log_shots.py <job log> <directory>` turns those
+back into images. One UI's blur and One UI Home itself can't be checked this way.
 
 ## Known limits
 

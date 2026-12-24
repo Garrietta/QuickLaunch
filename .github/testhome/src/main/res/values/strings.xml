@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The name One UI Home gives the word on its button. -->
+    <string name="finder_on_indicator">Finder</string>
+    <item name="finderContainer" type="id" />
+    <item name="some_pill" type="id" />
+</resources>

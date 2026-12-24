@@ -7,6 +7,7 @@ import android.text.Spanned
 import android.text.style.StyleSpan
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
+import com.ahmedgeek.quicklaunch.actions.AppSearch
 import com.ahmedgeek.quicklaunch.actions.Assistant
 import com.ahmedgeek.quicklaunch.actions.Contact
 import com.ahmedgeek.quicklaunch.actions.DeviceActions
@@ -38,6 +39,9 @@ class Rows(private val app: QuickLaunchApp) {
     )
 
     fun shortcut(s: AppShortcut): Result = Result(s.key, s.label, IconSpec.Shortcut(s), Target.OpenShortcut(s))
+
+    fun searchIn(s: AppSearch, query: String): Result =
+        Result("searchin|${s.packageName}", s.label, IconSpec.Package(s.packageName, R.drawable.ic_search), Target.Run { app.runner.appSearch(s, query) })
 
     // ---- Web -----------------------------------------------------------------------------------
 

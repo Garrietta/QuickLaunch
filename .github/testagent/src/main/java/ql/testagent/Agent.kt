@@ -62,6 +62,11 @@ class ChatActivity : Activity() {
         take(intent)
     }
 
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.actionMasked == android.view.MotionEvent.ACTION_UP) Log.i("QLAGENT", "TOUCH ${e.rawX.toInt()},${e.rawY.toInt()}")
+        return super.dispatchTouchEvent(e)
+    }
+
     private fun take(i: Intent) {
         Log.i("QLAGENT", "opened with ${i.action} type=${i.type}")
         i.getStringExtra(Intent.EXTRA_TEXT)?.let { box.setText(it) }
@@ -74,6 +79,19 @@ class ChatActivity : Activity() {
         } catch (e: Exception) {
             Log.i("QLAGENT", "PICTURE FAILED: $e")
         }
+    }
+}
+
+/** Speech recognition that always hears the same. */
+class SpeechActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Log.i("QLAGENT", "LISTENING ${intent.action}")
+        setContentView(TextView(this).apply { text = "Speak now"; textSize = 24f; setPadding(80, 80, 80, 80) })
+        window.decorView.postDelayed({
+            setResult(RESULT_OK, Intent().putStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS, arrayListOf("youtube")))
+            finish()
+        }, 900)
     }
 }
 

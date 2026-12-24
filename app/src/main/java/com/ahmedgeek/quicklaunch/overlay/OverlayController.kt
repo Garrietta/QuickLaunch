@@ -41,6 +41,9 @@ class OverlayController(private val app: QuickLaunchApp) {
 
     val isShowing: Boolean get() = root != null
 
+    /** Told when the panel opens and when it closes. */
+    var onShowing: ((Boolean) -> Unit)? = null
+
     /** The system sends this on Home, Recents and similar; an overlay window gets no focus loss for those. */
     private val closeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -61,9 +64,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         val existing = root
         if (existing != null) {
             if (existing.alpha == 0f) setPassThrough(false) // recover from an interrupted drag
-            panel?.onShown(initialQuery)
-            // Whatever asked for it took the keyboard away for a moment.
-            panel?.input?.let { if (!KeyboardUtil.hasHardwareKeyboard(app.resources.configuration)) KeyboardUtil.showImeInstantly(it) }
+            panel?.onShownAgain(initialQuery)
             onOutcome(true)
             return
         }
@@ -102,6 +103,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         }
         root = newRoot
         panel = newPanel
+        onShowing?.invoke(true)
         // Some apps (Settings, secure screens) set HIDE_NON_SYSTEM_OVERLAY_WINDOWS: our window then exists but is
         // never shown or focused. Focus is the only client-visible signal, and WM defers focus changes until the
         // pending transition ends, so the timeout has to be generous and counted from our first frame.
@@ -187,6 +189,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         } catch (e: RuntimeException) {
             Log.w(QuickLaunchApp.TAG, "overlay removeView failed", e)
         }
+        onShowing?.invoke(false)
     }
 
     private fun buildLayoutParams(panel: LauncherPanel): WindowManager.LayoutParams {

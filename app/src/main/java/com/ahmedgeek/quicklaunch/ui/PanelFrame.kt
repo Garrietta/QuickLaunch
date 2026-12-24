@@ -1,20 +1,31 @@
 package com.ahmedgeek.quicklaunch.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.SharedPreferences
+import android.os.Build
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
+import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
 
 /**
  * Where the card sits and how much room the results get: under the status bar, clear of the keyboard,
  * full width on a phone and a centered card on anything wider. Recomputed on every inset or size change
  * (keyboard, folding, rotation, DeX windows).
+ *
+ * When the keyboard is put away the card grows into the space it leaves, all the way to the bottom of the
+ * screen, while its top edge stays put; when the keyboard comes back the card makes room again.
  */
 class PanelFrame(
     private val windowRoot: View,
@@ -35,14 +46,21 @@ class PanelFrame(
     var keyboardVisible = false
         private set
 
+    /** No keyboard on the screen, and none on its way: room for more than the best results. */
+    var roomy = false
+        private set
+    var onRoomChanged: (() -> Unit)? = null
+
     /** The keyboard was asked for and is on its way. */
     private var expecting = false
-    private val noKeyboard = Runnable {
-        if (!expecting) return@Runnable
-        expecting = false
-        keyboardHeight = 0 // a floating one, or none at all: nothing to keep free next time
-        ViewCompat.requestApplyInsets(windowRoot)
-    }
+
+    /** It may well be there now and gone in a moment: only what is there when the wait is over counts. */
+    private var unsettled = false
+
+    /** It is taking its time: ask for it again. Requests can get lost while windows come and go. */
+    var onKeyboardLate: (() -> Unit)? = null
+    private var askedAgain = false
+    private val noKeyboard = Runnable { waitedForKeyboard() }
 
     private val res = windowRoot.resources
     private val side = res.getDimensionPixelSize(R.dimen.card_margin_h)
@@ -58,19 +76,43 @@ class PanelFrame(
     var top = 0
         private set
 
+    private var bars = Insets.NONE
+
+    /** How much of the screen is the keyboard's, from the bottom edge, once it has stopped moving. */
+    private var keyboard = 0
+
+    /** The same as the card stands right now. The two differ while the keyboard is sliding. */
+    private var placed = 0
+
+    /** What moves the card at the moment: the keyboard's own slide, or an animator of ours. */
+    private var slide: Any? = null
+    private var slideFrom = 0
+    private var barAtBottom = false
+    private val slideLost = Runnable { endSlide() }
+
     init {
         columns = columnsIn(minOf(res.displayMetrics.widthPixels - side * 2, maxWidth)) // until the real width is known
         ViewCompat.setOnApplyWindowInsetsListener(windowRoot) { _, insets ->
-            val bars: Insets = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime: Insets = insets.getInsets(WindowInsetsCompat.Type.ime())
-            keyboardVisible = ime.bottom > bars.bottom
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(IME).bottom
+            keyboardVisible = ime > bars.bottom
             if (keyboardVisible) {
-                expecting = false
-                keyboardHeight = ime.bottom
+                if (!unsettled) expecting = false
+                keyboardHeight = ime
             }
-            arrange(bars, if (expecting) maxOf(ime.bottom, usualKeyboard()) else ime.bottom)
+            val before = keyboard
+            keyboard = if (expecting) maxOf(ime, usualKeyboard()) else ime
+            if (keyboard != before && slide is Animator) dropSlide() // ours was on its way to somewhere else
+            fit()
+            val changed = roomIs(!keyboardVisible && !expecting)
+            // Gone without a slide of its own to follow: then this makes one. Coming up like that, it gets its place at once.
+            if (slide == null && roomy && over(placed) > over(keyboard) && scroll.isLaidOut) slideAlone()
+            if (changed) onRoomChanged?.invoke()
+            if (slide == null) place(keyboard)
             insets
         }
+        // Before Android 11 there is no following the keyboard: it is there or it isn't.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ViewCompat.setWindowInsetsAnimationCallback(windowRoot, FollowKeyboard())
         val again = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) ViewCompat.requestApplyInsets(windowRoot)
         }
@@ -78,6 +120,8 @@ class PanelFrame(
         searchBar.addOnLayoutChangeListener(again) // grows with a long prompt
         keysHint.addOnLayoutChangeListener(again)
     }
+
+    // ---- How tall the keyboard is --------------------------------------------------------------
 
     /** What the keyboard took the last time, on this side of the fold and this way up; -1 before the first time. */
     private var keyboardHeight: Int
@@ -97,25 +141,54 @@ class PanelFrame(
      * The panel opens and the keyboard will follow: leave its place free from the first frame on, so the
      * card gets its final height at once instead of shrinking when the keyboard arrives.
      */
-    fun expectKeyboard() {
+    fun expectKeyboard(unsettled: Boolean = false) {
         expecting = true
+        this.unsettled = unsettled
+        askedAgain = false
+        roomIs(false)
         windowRoot.removeCallbacks(noKeyboard)
-        windowRoot.postDelayed(noKeyboard, 1_000)
+        windowRoot.postDelayed(noKeyboard, KEYBOARD_MS)
+        if (windowRoot.isAttachedToWindow) ViewCompat.requestApplyInsets(windowRoot)
+    }
+
+    private fun waitedForKeyboard() {
+        if (!expecting) return
+        if (keyboardVisible) {
+            expecting = false
+            unsettled = false
+        } else if (!askedAgain) {
+            unsettled = false
+            askedAgain = true
+            onKeyboardLate?.invoke()
+            windowRoot.postDelayed(noKeyboard, KEYBOARD_MS)
+        } else {
+            expecting = false
+            keyboardHeight = 0 // a floating one, or none at all: nothing to keep free next time
+            ViewCompat.requestApplyInsets(windowRoot)
+        }
     }
 
     /** The panel is closing; a keyboard that hasn't come yet says nothing about the next time. */
     fun onHidden() {
         expecting = false
         windowRoot.removeCallbacks(noKeyboard)
+        endSlide()
     }
 
-    private fun arrange(bars: Insets, keyboard: Int) {
+    // ---- Room ----------------------------------------------------------------------------------
+
+    /** Returns whether that is news. */
+    private fun roomIs(room: Boolean): Boolean {
+        if (room == roomy) return false
+        roomy = room
+        // A search box at the bottom goes down with the keyboard. The results stay where they are, few as they may be.
+        scroll.least = if (room && barAtBottom && scroll.isLaidOut) scroll.height + over(placed) - over(keyboard) else 0
+        return true
+    }
+
+    /** Sizes for where the keyboard is going to be, which is where it is unless it is sliding. */
+    private fun fit() {
         val w = if (windowRoot.width > 0) windowRoot.width else res.displayMetrics.widthPixels
-        val h = windowHeight()
-        val bottom = maxOf(bars.bottom, keyboard) + bottomGap
-        if (stage.paddingLeft != bars.left || stage.paddingRight != bars.right || stage.paddingBottom != bottom) {
-            stage.setPadding(bars.left, 0, bars.right, bottom)
-        }
         top = bars.top + topGap
         val width = minOf(w - bars.left - bars.right - side * 2, maxWidth)
         val lp = card.layoutParams as ViewGroup.MarginLayoutParams
@@ -126,7 +199,7 @@ class PanelFrame(
         }
         val bar = maxOf(barHeight, searchBar.height)
         val hint = if (keysHint.visibility == View.VISIBLE) keysHint.height else 0
-        scroll.maxHeight = maxOf(rowHeight, h - top - bottom - bar - hint)
+        scroll.maxHeight = maxOf(rowHeight, windowHeight() - top - over(keyboard) - bottomGap - bar - hint)
         val fit = columnsIn(width)
         if (fit != columns) {
             columns = fit
@@ -134,7 +207,104 @@ class PanelFrame(
         }
     }
 
+    /** The keyboard covers the navigation bar, it doesn't sit on top of it. */
+    private fun over(keyboard: Int) = maxOf(bars.bottom, keyboard)
+
+    /** The card ends just above a keyboard this tall. */
+    private fun place(keyboard: Int) {
+        placed = keyboard
+        val bottom = over(keyboard) + bottomGap
+        if (stage.paddingLeft == bars.left && stage.paddingRight == bars.right && stage.paddingBottom == bottom) return
+        stage.setPadding(bars.left, 0, bars.right, bottom)
+    }
+
     private fun columnsIn(cardWidth: Int) = ((cardWidth - cardPadding * 2) / cellWidth).coerceIn(4, 10)
+
+    // ---- Sliding -------------------------------------------------------------------------------
+
+    private inner class FollowKeyboard : WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP) {
+        override fun onPrepare(animation: WindowInsetsAnimationCompat) {
+            // While the panel opens, the keyboard's place is already being kept free.
+            if (animation.typeMask and IME != 0 && !expecting) startSlide(animation)
+        }
+
+        override fun onProgress(insets: WindowInsetsCompat, running: MutableList<WindowInsetsAnimationCompat>): WindowInsetsCompat {
+            if (running.any { it === slide }) slideTo(insets.getInsets(IME).bottom)
+            return insets
+        }
+
+        override fun onEnd(animation: WindowInsetsAnimationCompat) {
+            if (animation === slide) endSlide()
+        }
+    }
+
+    private fun startSlide(by: Any) {
+        val before = slide
+        slide = by
+        (before as? Animator)?.cancel()
+        slideFrom = placed
+        scroll.startGrowing()
+        watch()
+    }
+
+    private fun watch() {
+        windowRoot.removeCallbacks(slideLost)
+        windowRoot.postDelayed(slideLost, STUCK_MS)
+    }
+
+    /** Both edges of the card arrive together: the bottom one with the keyboard, the top one wherever the results end. */
+    private fun slideTo(keyboard: Int) {
+        val way = over(this.keyboard) - over(slideFrom)
+        scroll.grown = if (way == 0) 1f else ((over(keyboard) - over(slideFrom)).toFloat() / way).coerceIn(0f, 1f)
+        place(keyboard)
+        watch()
+        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "slide: keyboard $keyboard, card ${card.top}..${card.bottom}")
+    }
+
+    private fun endSlide() {
+        if (slide == null) return
+        dropSlide()
+        place(keyboard)
+    }
+
+    private fun dropSlide() {
+        val s = slide
+        slide = null
+        (s as? Animator)?.cancel()
+        windowRoot.removeCallbacks(slideLost)
+        scroll.stopGrowing()
+    }
+
+    private fun slideAlone() = animate(ValueAnimator.ofInt(placed, keyboard), 260) { slideTo(it.animatedValue as Int) }
+
+    /**
+     * More or fewer results are about to be shown while there is room for them: let the card glide to its
+     * new height, unless it is on the move anyway.
+     */
+    fun easeHeight() {
+        if (slide == null && scroll.isLaidOut) {
+            animate(ValueAnimator.ofFloat(0f, 1f), 200) {
+                scroll.grown = it.animatedValue as Float
+                watch()
+            }
+        }
+    }
+
+    private fun animate(a: ValueAnimator, ms: Long, step: (ValueAnimator) -> Unit) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return
+        startSlide(a)
+        a.duration = ms
+        a.interpolator = EASE
+        a.addUpdateListener { if (slide === a) step(it) }
+        a.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (slide === a) endSlide()
+            }
+        })
+        a.start()
+    }
+
+    // --------------------------------------------------------------------------------------------
 
     fun hideKeyboard(input: View) {
         if (keyboardVisible) KeyboardUtil.hideIme(input)
@@ -142,6 +312,7 @@ class PanelFrame(
 
     /** Search box at the top with results under it, or just above the keyboard with results over it. */
     fun setBarAtBottom(bottom: Boolean) {
+        barAtBottom = bottom
         (card.layoutParams as FrameLayout.LayoutParams).gravity = (if (bottom) Gravity.BOTTOM else Gravity.TOP) or Gravity.CENTER_HORIZONTAL
         val wanted = if (bottom) 1 else 0
         if (content.indexOfChild(searchBar) == wanted) return
@@ -149,5 +320,17 @@ class PanelFrame(
         content.addView(searchBar, wanted)
         val pad = cardPadding
         scroll.setPadding(0, if (bottom) pad else 0, 0, if (bottom) 0 else pad)
+    }
+
+    private companion object {
+        val IME = WindowInsetsCompat.Type.ime()
+
+        /** Long enough for a keyboard to come up, twice in a row. */
+        const val KEYBOARD_MS = 900L
+
+        /** A slide that hasn't moved for this long never will. */
+        const val STUCK_MS = 500L
+
+        val EASE = PathInterpolator(0.2f, 0f, 0f, 1f)
     }
 }

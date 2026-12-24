@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- widgetStyle="colorful" asks One UI Home for its glass: it blurs the wallpaper behind the see-through background. -->
+<!--
+  widgetStyle="colorful" asks One UI Home for its glass: it blurs the wallpaper behind the see-through background.
+  widgetCategory "searchbox" is what a Home screen looks for that lets another app provide its fixed search bar
+  (Android 17 QPR2: Settings › Apps › Default apps › Default search engine app).
+-->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:description="@string/widget_description"
@@ -13,6 +17,6 @@
     android:targetCellWidth="4"
     android:targetCellHeight="1"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen"
+    android:widgetCategory="home_screen|searchbox"
     app:widgetSize="wideSmall|medium"
     app:widgetStyle="colorful" />

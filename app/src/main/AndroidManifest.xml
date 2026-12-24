@@ -33,6 +33,12 @@
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- One UI Home: whether it is the Home screen, and what it calls its Finder button. -->
+        <package android:name="com.sec.android.app.launcher" />
+        <!-- Speech recognition, for the microphone in Samsung's Finder bar. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
         <!-- Apps with their own search screen ("youtube cats"). -->
         <intent>
             <action android:name="android.intent.action.SEARCH" />
@@ -110,6 +116,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Asks the phone's speech recognition and hands what it heard to the entry point. -->
+        <activity
+            android:name=".VoiceActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|locale|layoutDirection|uiMode"
+            android:theme="@style/Theme.QuickLaunch" />
+
         <activity
             android:name=".settings.SettingsActivity"
             android:exported="true"
@@ -171,6 +186,20 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/auto_send_service" />
+        </service>
+
+        <!-- Optional: Samsung's Finder button on the Home screen opens Quick Launch. -->
+        <service
+            android:name=".finder.FinderService"
+            android:exported="true"
+            android:label="@string/finder_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/finder_service" />
         </service>
 
         <!-- Mirrors notifications into search while notification access is on. -->

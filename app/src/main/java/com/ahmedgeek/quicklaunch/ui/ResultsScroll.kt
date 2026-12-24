@@ -4,11 +4,14 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.ScrollView
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Scrolls the results when they don't all fit above the keyboard, with a fading bottom edge as the hint
- * that there is more. As tall as its content, between [floor] and [maxHeight].
+ * that there is more. As tall as its content, but at least [floor] and [least] and at most [maxHeight].
  *
  * Touches: a quick vertical swipe scrolls; a long press on a row asks its parents not to intercept, so
  * sliding on from it still becomes the row's drag (split screen).
@@ -36,14 +39,54 @@ class ResultsScroll @JvmOverloads constructor(
             requestLayout()
         }
 
+    /** Nor than this, for as long as it is set: the height at which the card's top edge stays where it is. */
+    var least: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** While on the way from one height to another: the one it left, otherwise -1. */
+    private var from = -1
+
+    /**
+     * How far along that way it is, 0 to 1. Where it leads is worked out again on every pass, so results
+     * that arrive meanwhile are simply taken along.
+     */
+    var grown = 1f
+        set(value) {
+            if (field == value) return
+            field = value
+            if (from >= 0) requestLayout()
+        }
+
+    /** Stay as tall as now, whatever else changes, until [grown] says otherwise. */
+    fun startGrowing() {
+        from = height
+        grown = 0f
+    }
+
+    fun stopGrowing() {
+        if (from < 0) return
+        from = -1
+        grown = 1f
+        requestLayout()
+    }
+
     /** A finger is on the results: moving them now would put something else under it. */
     var touching = false
         private set
     var onTouchEnd: (() -> Unit)? = null
 
-    /** The user started scrolling through the results by hand. */
+    /** The user started moving through the results by hand, or tried to: they may all be showing already. */
     var onUserScroll: (() -> Unit)? = null
     private var reportedScroll = false
+    private var downY = 0f
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+
+    /** A row or a line of chips has claimed the finger, for its menu or to move sideways. */
+    private var claimed = false
 
     init {
         isVerticalFadingEdgeEnabled = true
@@ -52,12 +95,13 @@ class ResultsScroll @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val mode = MeasureSpec.getMode(heightMeasureSpec)
-        val size = MeasureSpec.getSize(heightMeasureSpec)
-        val limit = if (mode == MeasureSpec.UNSPECIFIED) maxHeight else minOf(size, maxHeight)
+        val room = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) maxHeight else MeasureSpec.getSize(heightMeasureSpec)
+        // On the way to another height, what counts is the room there will be in the end.
+        val limit = if (from >= 0) maxHeight else minOf(room, maxHeight)
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
-        val least = minOf(floor, limit)
-        if (measuredHeight < least) setMeasuredDimension(measuredWidth, least)
+        var h = maxOf(measuredHeight, minOf(maxOf(floor, least), limit))
+        if (from >= 0) h = minOf(from + ((h - from) * grown).roundToInt(), room)
+        if (h != measuredHeight) setMeasuredDimension(measuredWidth, h)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -65,7 +109,11 @@ class ResultsScroll @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 touching = true
                 reportedScroll = false
+                claimed = false
+                downY = ev.y
             }
+            // A ScrollView with nothing to scroll ignores this, but it means the same: show me more.
+            MotionEvent.ACTION_MOVE -> if (!claimed && abs(ev.y - downY) > slop * 2) reportScroll()
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 touching = false
                 onTouchEnd?.let { post(it) }
@@ -74,12 +122,20 @@ class ResultsScroll @JvmOverloads constructor(
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun requestDisallowInterceptTouchEvent(disallow: Boolean) {
+        if (disallow) claimed = true
+        super.requestDisallowInterceptTouchEvent(disallow)
+    }
+
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
-        if (touching && !reportedScroll && t != oldt) {
-            reportedScroll = true
-            onUserScroll?.invoke()
-        }
+        if (t != oldt) reportScroll()
+    }
+
+    private fun reportScroll() {
+        if (!touching || reportedScroll) return
+        reportedScroll = true
+        onUserScroll?.invoke()
     }
 
     /**
