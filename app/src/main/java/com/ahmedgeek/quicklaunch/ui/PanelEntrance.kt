@@ -12,6 +12,9 @@ import android.view.animation.PathInterpolator
  * and the screen behind darkens. It takes [DURATION_MS], nearly all of it in the first half, and the box can
  * be typed in from its first frame. With Android's animations turned off the panel is simply there.
  *
+ * Just then the phone has its hands full: a window and a keyboard are coming up. A frame that is late makes what is left
+ * come later instead of skipping a part of it. A short pause goes unnoticed, a jump doesn't.
+ *
  * The card really changes size instead of being masked or faded in: One UI's blur follows where a view is
  * and how large, but not its clipping or transparency.
  */
@@ -19,7 +22,7 @@ class PanelEntrance(
     private val card: GlassCard,
     private val results: View,
     private val backdrop: View,
-    /** The darkness and blur behind the panel have come up by another bit, see [behind]. */
+    /** The darkness and blur behind the panel have come up a bit more, see [behind]. */
     private val onBehind: () -> Unit,
 ) {
     /** How much of the darkness and blur behind the panel there is by now, 0 to 1. */
@@ -70,10 +73,17 @@ class PanelEntrance(
             return
         }
         // The first frame has already been on screen for a moment, so this picks up from there.
-        animator = ValueAnimator.ofFloat(FIRST_MS, DURATION_MS).apply {
-            duration = (DURATION_MS - FIRST_MS).toLong()
+        var at = FIRST_MS
+        var before = 0f
+        animator = ValueAnimator.ofFloat(0f, LONGEST_MS).apply {
+            duration = LONGEST_MS.toLong()
             interpolator = null // evenly; each part has its own pace
-            addUpdateListener { show(it.animatedValue as Float) }
+            addUpdateListener {
+                val now = it.animatedValue as Float
+                at += if (now < PATIENCE_MS) minOf(now - before, STEP_MS) else now - before
+                before = now
+                if (at < DURATION_MS) show(at) else finish()
+            }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) = finish()
             })
@@ -111,8 +121,7 @@ class PanelEntrance(
         card.translationY = away * rest * 18f * density
         results.alpha = part(ms, 35f, 150f)
         results.translationY = away * rest * 16f * density
-        // Each step of this one is a message to the window manager, so it goes in sixteen of them.
-        val b = Math.round(part(ms, 0f, 220f) * 16f) / 16f
+        val b = part(ms, 0f, 220f)
         if (b != behind) {
             behind = b
             refresh()
@@ -124,6 +133,13 @@ class PanelEntrance(
     private companion object {
         const val DURATION_MS = 300f
         const val FIRST_MS = 16f
+
+        /** What one frame may show of it at most: that's two on the phone's 120 Hz screen, one on a 60 Hz one. */
+        const val STEP_MS = 17f
+
+        /** On a phone that is slow all the time it goes on by the clock after this. */
+        const val PATIENCE_MS = 2 * DURATION_MS
+        const val LONGEST_MS = 1_400f
 
         /** A short lift, most of the way in the first third, then settling. */
         val EASE = PathInterpolator(0.2f, 0f, 0f, 1f)

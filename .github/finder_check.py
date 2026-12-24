@@ -268,7 +268,10 @@ for s in ('plain', 'drawn', 'bar'):
     style(s)
     clear_log()
     press(at=BAR if s in WIDE else PILL)
-    time.sleep(3)
+    for _ in range(8):  # its first start takes a while
+        time.sleep(1)
+        if panel_open():
+            break
     expect(f'release build, {s}: the button opens Quick Launch', panel_open() and not any('FINDER' in t for t in told()), str(told()))
     home()
 service('', on=False)

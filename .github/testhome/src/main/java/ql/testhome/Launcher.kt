@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -116,7 +117,7 @@ class Launcher : Activity() {
 
     private fun word() = TextView(this).apply {
         setText(R.string.finder_on_indicator)
-        textSize = 15f
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, 40f) // all sizes here are those of the phone, whatever the emulator's
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -157,6 +158,7 @@ class Launcher : Activity() {
 
     private fun icon(name: String) = TextView(this).apply {
         text = name
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, 36f)
         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         setTextColor(-1)
         background = GradientDrawable().apply { cornerRadius = 60f; setColor(0x442288FF) }

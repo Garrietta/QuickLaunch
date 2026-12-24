@@ -38,6 +38,8 @@ def ready(s, cover_on=True):
     service(f'{PKG}/{FINDER}')
     style(s, 0.5)
     time.sleep(1)
+    if cover_on:
+        expect(f'{s}: the button is covered to begin with', covered(), finder_log())
 
 
 def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
@@ -98,6 +100,8 @@ for code, called in ((4, 'Back'), (3, 'Home')):
     for gap in (30, 60, 100, 150, 200, 300, 450):
         fingers(tap_at(BAR))
         time.sleep(2.5)
+        if not panel_open():
+            say('!! not open to begin with')
         clear_log()
         fingers(f'key:{code}', gap, tap_at(BAR))
         time.sleep(0.5)

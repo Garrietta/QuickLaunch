@@ -135,9 +135,9 @@ publishes the APK as the `latest` release. Builds are signed with one key kept i
 it for good, add repository secrets `SIGNING_KEYSTORE_B64` (base64 of a .jks with alias `quicklaunch`) and
 `SIGNING_KEYSTORE_PASSWORD`.
 
-The *UI check* workflow drives a debug build on emulators the size of a folded Fold 8: what it shows for a
-list of queries, whether hand-offs, replies, the assistant and Samsung's Finder button work (on a stand-in for One UI
-Home), and screenshots, all in the job logs.
+The *UI check* workflow drives a debug build on emulators the size of a folded Fold 8, with Android 15 and 17: what it
+shows for a list of queries, whether it opens without a jump, whether hand-offs, replies, the assistant and Samsung's
+Finder button work (on a stand-in for One UI Home), and screenshots, all in the job logs.
 
 ## License
 

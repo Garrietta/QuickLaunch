@@ -197,13 +197,17 @@ class PanelFrame(
     private fun waitedForKeyboard() {
         if (!expecting) return
         if (keyboardVisible) {
-            hasArrived()
+            // Perhaps only since a moment ago, so see whether that lasts.
+            unsettled = false
+            awaitRest(REST_MS)
+            windowRoot.postDelayed(noKeyboard, KEYBOARD_MS)
         } else if (!askedAgain) {
             unsettled = false
             askedAgain = true
             onKeyboardLate?.invoke()
             windowRoot.postDelayed(noKeyboard, KEYBOARD_MS)
         } else {
+            if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "no keyboard came")
             expecting = false
             keyboardHeight = 0 // a floating one, or none at all: nothing to keep free next time
             ViewCompat.requestApplyInsets(windowRoot)

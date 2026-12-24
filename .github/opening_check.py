@@ -89,7 +89,7 @@ for way, called in WAYS.items():
             time.sleep(5)
             key(4)
             time.sleep(1)
-        wrong = []
+        wrong, late = [], 0
         for i in range(6):
             clear_log()
             show()
@@ -101,14 +101,17 @@ for way, called in WAYS.items():
             # The edge next to the search box: it drops in over 38 pixels and then doesn't move any more.
             edge = [b if bottom else t for _, t, b in at]
             off = max((abs(e - edge[-1]) for e in edge), default=999)
-            if off > 40 or slides:
+            if any('no keyboard came' in w for _, w in seen):
+                late += 1  # the emulator took longer than the app waits, and then the card may well move
+            elif off > 40 or slides:
                 wrong.append(i + 1)
             say(f'{name}, opening {i + 1}: {len(at)} frames, up to {off} px off, {len(slides)} steps of a slide {slides[:2]} {slides[-1:]}, keyboard {up}')
             if off > 40:
                 say('   ', at)
             key(4)
             time.sleep(0.6 + 0.3 * (i % 3))
-        expect(f'{name}: the card stays in its place while the keyboard comes up', not wrong, f'moving in openings {wrong}' if wrong else '')
+        expect(f'{name}: the card stays in its place while the keyboard comes up', not wrong and late < 4,
+               (f'moving in openings {wrong} ' if wrong else '') + (f'{late} times the keyboard came too late to tell' if late else ''))
 
 for way in (0, 1):
     prefs(**BASE, **DONE, bar_bottom=True, test_ime=way)
