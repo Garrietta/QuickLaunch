@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.SystemClock
 import android.os.Trace
 import android.text.Editable
 import android.text.InputType
@@ -110,6 +111,7 @@ class LauncherPanel(
     var launched = false
         private set
     private var active = false
+    private var shownAt = 0L
     private var dragging = false
 
     /** Something changed while a finger was on the results; applied when it lifts. */
@@ -178,7 +180,8 @@ class LauncherPanel(
                 else -> false
             }
         }
-        windowRoot.findViewById<View>(R.id.root).setOnClickListener { if (!entrance.isRunning) host.dismiss() }
+        // Whoever taps twice to open it doesn't want to close it.
+        windowRoot.findViewById<View>(R.id.root).setOnClickListener { if (!entrance.isRunning && SystemClock.uptimeMillis() - shownAt > 400) host.dismiss() }
         card.setOnClickListener { /* consume: taps on the card never dismiss */ }
         chip.setOnClickListener { flow.cancel() }
         sendButton.setOnClickListener { activateFirst() }
@@ -238,6 +241,7 @@ class LauncherPanel(
      */
     fun onShown(initialQuery: String? = null) {
         active = true
+        shownAt = SystemClock.uptimeMillis()
         launched = false
         stale = false
         link = null

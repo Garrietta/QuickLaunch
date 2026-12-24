@@ -15,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The app itself, how it opens, how it uses the room without a keyboard, and Samsung's Finder on the Home screen
-        # opening it. Android 17 is what One UI 9 is made of.
-        check: [ui_check, opening_check, room_check, finder_check]
+        # The app itself, how it opens, how it uses the room without a keyboard, Samsung's Finder on the Home screen
+        # opening it, and doing so at bad moments. Android 17 is what One UI 9 is made of.
+        check: [ui_check, opening_check, room_check, finder_check, slip_check]
         api: ['35', '37.0']
     steps:
       - uses: actions/checkout@v4

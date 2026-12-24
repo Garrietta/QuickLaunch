@@ -2,10 +2,8 @@
 """Samsung's Finder button and Finder bar opening Quick Launch, tried on a stand-in for One UI Home (.github/testhome).
 Run by .github/workflows/ui-check.yml.
 """
-from phone import *
+from homescreen import *
 
-ONE_UI_HOME = 'com.sec.android.app.launcher'
-FINDER = f'{JAVA}.finder.FinderService'
 PILL = (990, 1600)
 BAR = (400, 1600)  # in the wide bar, and in Google's box when that is there
 MIC = (1055, 1600)
@@ -16,52 +14,8 @@ KINDS = {
     'plain': BUTTON, 'ids': BUTTON, 'row': BUTTON, 'drawn': BUTTON,
     'bar': '[104,1537][1144,1667]', 'split': '[104,1537][1124,1667]', 'drawnbar': '[104,1537][1143,1667]',
 }
-WIDE = ('bar', 'split', 'drawnbar')
 
 set_up()
-
-
-def told():
-    """What the stand-in Home has been asked to do since the log was cleared."""
-    text = subprocess.run(['adb', 'logcat', '-d', '-s', 'QLHOME:I'], capture_output=True, text=True, errors='replace').stdout
-    return [l.split('QLHOME', 1)[1].split(': ', 1)[-1].strip() for l in text.splitlines() if 'QLHOME' in l]
-
-
-def finder_log():
-    return ' / '.join(l[6:18] + ' ' + l.split('finder: ', 1)[1] for l in app_log().splitlines() if 'finder: ' in l)[-900:]
-
-
-def cover():
-    """Where the invisible button is on the screen, None when it isn't."""
-    for b in sh('dumpsys window windows').split('Window #'):
-        if b and 'Finder button cover' in b.splitlines()[0] and 'isVisible=true' in b:
-            m = re.search(r'\bframe=(\[-?\d+,-?\d+\]\[-?\d+,-?\d+\])', b)
-            return m.group(1) if m else '?'
-    return None
-
-
-def covered():
-    return cover() is not None
-
-
-def moments():
-    """The stand-in's log and the app's, in order: (milliseconds of the day, what)."""
-    text = subprocess.run(['adb', 'logcat', '-d', '-s', 'QLHOME:I', 'QLAGENT:I', 'QL:D'], capture_output=True, text=True, errors='replace').stdout
-    out = []
-    for l in text.splitlines():
-        m = re.match(r'\d\d-\d\d (\d\d):(\d\d):(\d\d)\.(\d\d\d) .*? (QL\w*)\s*: (.*)', l)
-        if m:
-            h, mi, s, ms = map(int, m.groups()[:4])
-            out.append((((h * 60 + mi) * 60 + s) * 1000 + ms, m.group(6)))
-    return out
-
-
-def between(first, then):
-    """Milliseconds from one thing in the log to the next that comes after it, None if they weren't there."""
-    seen = moments()
-    a = next((t for t, w in seen if first in w), None)
-    b = next((t for t, w in seen if a is not None and t >= a and then in w), None)
-    return b - a if b is not None else None
 
 
 def press(ms=0, at=PILL):
@@ -69,15 +23,7 @@ def press(ms=0, at=PILL):
     sh(f'input swipe {x} {y} {x} {y} {ms}' if ms else f'input tap {x} {y}')
 
 
-def style(s):
-    sh(f'am start -n {ONE_UI_HOME}/ql.testhome.Launcher --es style {s}')
-    time.sleep(3)
-
-
-r = subprocess.run(['adb', 'install', '-r', '-g', '.github/testhome/build/outputs/apk/debug/testhome-debug.apk'], capture_output=True, text=True)
-say('stand-in One UI Home', r.stdout.strip()[-80:], r.stderr.strip()[-300:])
-say(sh(f'cmd package set-home-activity {ONE_UI_HOME}/ql.testhome.Launcher'))
-home()
+install_home()
 prefs(**BASE, **DONE)
 style('plain')
 clear_log()
@@ -300,42 +246,6 @@ for s in ('plain', 'bar', 'drawnbar'):
     press(at=(200, 750))
     time.sleep(1)
     expect(f'{s}: with the Home screen behind it', told() == ['ICON App 0'], str(told()))
-
-# One after the other as quickly as it goes, and right after something else has gone from the screen: wherever the cover
-# is by then, the tap has to end in Quick Launch.
-prefs(**BASE, **DONE)
-service(f'{PKG}/{FINDER}')
-sh(f'appops set {AGENT} SYSTEM_ALERT_WINDOW allow')
-style('bar')
-slips = 0
-press(at=BAR)
-time.sleep(2.5)
-for wait in (0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.8):
-    clear_log()
-    sh(f'input keyevent 4 & sleep {wait}; input tap {BAR[0]} {BAR[1]}; wait')
-    time.sleep(3)
-    slipped = 'FINDER TAPPED' in told()
-    slips += slipped
-    expect(f'closed and tapped again after {wait} s: open', panel_open() and ('FINDER CLOSED' in told()) == ('FINDER OPENED' in told()), f'slipped: {slipped} {told()} {finder_log()}')
-    if not panel_open():
-        press(at=BAR)
-        time.sleep(2.5)
-say(f'{slips} of 8 got past the cover')
-home()
-time.sleep(1.5)
-slips = 0
-for wait in (0, 0.04, 0.08, 0.12, 0.2, 0.35, 0.6):
-    clear_log()
-    sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.COUNTDOWN --ei ms 2000')
-    sh(f'sleep {1.9 + wait}; input tap {BAR[0]} {BAR[1]}')
-    time.sleep(3.5)
-    gone = between('COUNTDOWN GONE', 'FINDER TAPPED') or between('COUNTDOWN GONE', 'a tap on')
-    slipped = 'FINDER TAPPED' in told()
-    slips += slipped
-    expect(f'tapped {gone} ms after a window over it had gone: open', panel_open() and ('FINDER CLOSED' in told()) == ('FINDER OPENED' in told()), f'slipped: {slipped} {told()} {finder_log()}')
-    home()
-    time.sleep(1.5)
-say(f'{slips} of 7 got past the cover')
 
 # Settings: what it says about itself.
 prefs(**BASE, **DONE)

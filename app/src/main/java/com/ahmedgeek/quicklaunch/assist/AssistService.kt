@@ -37,7 +37,10 @@ class AssistSessionService : VoiceInteractionSessionService() {
 class AssistSession(context: Context) : VoiceInteractionSession(context) {
     private val app = QuickLaunchApp.get(context)
     private val handler = Handler(Looper.getMainLooper())
-    private val giveUp = Runnable { finishQuietly() }
+    private val giveUp = Runnable {
+        debug("assistant: no picture of the screen")
+        finishQuietly()
+    }
 
     override fun onPrepareShow(args: Bundle?, showFlags: Int) {
         super.onPrepareShow(args, showFlags)
@@ -46,7 +49,7 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "assistant shown, flags=$showFlags")
+        debug("assistant shown, flags=$showFlags")
         app.screen.clear()
         if (app.overlay.canShow()) {
             app.overlay.show { shown -> if (!shown) EntryActivity.openActivityHost(app) }
@@ -58,9 +61,14 @@ class AssistSession(context: Context) : VoiceInteractionSession(context) {
     }
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {
+        debug("assistant: a picture of the screen, ${screenshot?.width} x ${screenshot?.height}")
         if (screenshot != null) app.screen.offer(screenshot)
         handler.removeCallbacks(giveUp)
         finishQuietly()
+    }
+
+    private fun debug(what: String) {
+        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, what)
     }
 
     private fun finishQuietly() {

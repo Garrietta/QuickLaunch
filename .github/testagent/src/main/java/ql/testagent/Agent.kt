@@ -117,14 +117,17 @@ class AgentReceiver : BroadcastReceiver() {
         }
         if (intent.action == "ql.testagent.COUNTDOWN") {
             val wm = context.applicationContext.getSystemService(WindowManager::class.java)
-            val v = View(context.applicationContext).apply { setBackgroundColor(0x60000000) }
+            val v = View(context.applicationContext).apply {
+                setBackgroundColor(0x60000000)
+                setOnClickListener { Log.i("QLAGENT", "COUNTDOWN TOUCHED") }
+            }
             val p = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
             )
             wm.addView(v, p)
             Log.i("QLAGENT", "COUNTDOWN")
-            Handler(Looper.getMainLooper()).postDelayed({
+            Handler(Looper.getMainLooper()).postAtTime({
                 wm.removeViewImmediate(v)
                 // And then the recorder's small button at the top, which announces itself.
                 val button = View(context.applicationContext).apply { setBackgroundColor(0xFFCC2020.toInt()) }
@@ -135,7 +138,7 @@ class AgentReceiver : BroadcastReceiver() {
                 button.post { button.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) }
                 button.postDelayed({ wm.removeViewImmediate(button) }, 3000)
                 Log.i("QLAGENT", "COUNTDOWN GONE")
-            }, intent.getIntExtra("ms", 2000).toLong())
+            }, intent.getLongExtra("until", 0))
             return
         }
         if (intent.action == "read") {

@@ -24,6 +24,11 @@ object KeyboardUtil {
     @RequiresApi(Build.VERSION_CODES.R)
     private fun showReportedFirst(view: View) {
         val root = view.rootView
+        if (!root.isAttachedToWindow) return
+        if (!root.hasWindowFocus()) { // nobody would hear it being asked for
+            root.postDelayed({ showReportedFirst(view) }, 20)
+            return
+        }
         fun report(height: Int) {
             val now = root.rootWindowInsets ?: return
             val ime = WindowInsets.Type.ime()

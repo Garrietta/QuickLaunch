@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Taps on Samsung's Finder button at the worst moments: twice in a row, right after the panel has closed, right after
+something else has gone from the screen, and with nothing over the button at all. Every one of them has to end with Quick
+Launch in front and Finder closed. Run by .github/workflows/ui-check.yml.
+"""
+from homescreen import *
+
+BAR, PILL, MIC = (200, 800), (495, 800), (527, 800)
+notes = {}
+
+set_up()
+# A quarter of the pixels: that makes an emulator about as quick as a phone.
+sh('wm size 624x986')
+sh('wm density 210')
+time.sleep(4)
+install_home()
+say('Android', sh('getprop ro.build.version.release'), sh('getprop ro.build.version.sdk_full') or sh('getprop ro.build.version.sdk'))
+APK = sh(f'pm path {AGENT}').splitlines()[0].split(':', 1)[1]
+sh(f'appops set {AGENT} SYSTEM_ALERT_WINDOW allow')
+
+
+def fingers(*what):
+    out = sh(f'CLASSPATH={APK} app_process / ql.testagent.Fingers {" ".join(map(str, what))} 2>&1')
+    if out:
+        say('!!', out[-600:])
+
+
+def tap_at(at):
+    return f'tap:{at[0]},{at[1]}'
+
+
+def uptime():
+    return int(float(sh('cat /proc/uptime').split()[0]) * 1000)
+
+
+def ready(s, cover_on=True):
+    prefs(**BASE, **DONE, **({} if cover_on else dict(test_cover=0)))
+    service(f'{PKG}/{FINDER}')
+    style(s, 0.5)
+    time.sleep(1)
+
+
+def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
+    """Looks at what has come of it, 2.5 seconds later, and puts everything back for the next one."""
+    time.sleep(2.5)
+    seen = moments()
+    up = panel_open()
+    keys = keyboard_up()
+    t = lambda name, last=False, after=0: next((x for x, w in (reversed(seen) if last else seen) if name in w and x >= after), None)
+    tapped = t(last_touch, last=True)
+    drawn = t('overlay first draw', last=True)
+    slipped = t('FINDER TAPPED', last=True)
+    left = sum('FINDER OPENED' in w for _, w in seen) - sum('FINDER CLOSED' in w for _, w in seen)
+    took = drawn - tapped if drawn and tapped and drawn >= tapped else None
+    lost = not slipped and not any('a tap' in w for _, w in seen)
+    n = notes.setdefault(group, dict(tries=0, slips=0, lost=0, took=[], slip_took=[]))
+    n['tries'] += 1
+    n['slips'] += slipped is not None
+    if took is not None:
+        n['slip_took' if slipped else 'took'].append(took)
+    ok = up and left == 0
+    if not ok and lost and may_be_lost:
+        n['lost'] += 1
+        say(f'{group}, {what}: nobody got the tap')
+        ok = True
+    else:
+        expect(f'{group}, {what}: Quick Launch is open and Finder is not', ok and (keys or not up), f'panel {up}, keyboard {keys}, Finders open {left}, slipped {slipped is not None}, {took} ms')
+    if not ok or not up:
+        t0 = seen[0][0] if seen else 0
+        say('    ' + ' / '.join(f'{x - t0} {w}' for x, w in seen if not w.startswith(('frame:', 'slide:')))[:1800])
+    home()
+    time.sleep(0.3)
+    return ok
+
+
+def again(group):
+    n = notes[group]
+    mid = lambda v: f'{sorted(v)[len(v) // 2]} ms (up to {max(v)})' if v else '-'
+    say(f'== {group}: {n["tries"]} tries, {n["slips"]} got past the cover, {n["lost"]} lost; to the first frame of the panel {mid(n["took"])}, after a slip {mid(n["slip_took"])}')
+
+
+for s in ('plain', 'bar'):
+    at = PILL if s == 'plain' else BAR
+    ready(s)
+    for i in range(4):
+        clear_log()
+        fingers(tap_at(at))
+        outcome(f'{s}, one tap', i + 1)
+    again(f'{s}, one tap')
+    for gap in (30, 60, 90, 120, 160, 200, 250, 300):
+        clear_log()
+        fingers(tap_at(at), gap, tap_at(at))
+        outcome(f'{s}, two taps', f'{gap} ms apart')
+    again(f'{s}, two taps')
+
+# The panel is put away with Back or Home, and the next tap follows on its heels. One that comes before it is gone is for it.
+for code, called in ((4, 'Back'), (3, 'Home')):
+    for gap in (30, 60, 100, 150, 200, 300, 450):
+        fingers(tap_at(BAR))
+        time.sleep(2.5)
+        clear_log()
+        fingers(f'key:{code}', gap, tap_at(BAR))
+        time.sleep(0.5)
+        gone, down = between('KEY', 'overlay closed'), between('KEY', 'FINGER DOWN')
+        early = gone is None or down is None or down < gone + 30
+        outcome(f'{called} and a tap', f'{gap} ms later (closed after {gone} ms, touched after {down})', may_be_lost=early)
+    again(f'{called} and a tap')
+
+# Something that covers the whole screen for a while, like the countdown of the screen recorder.
+for s in ('bar', 'drawnbar'):
+    if s != 'bar':
+        ready(s)
+    for late in (0, 30, 60, 100, 150, 200, 300, 450, 700):
+        clear_log()
+        until = uptime() + 3500
+        sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.COUNTDOWN --el until {until}')
+        fingers(f'at:{until + late}', tap_at(BAR))
+        outcome(f'{s}, something gone', f'tapped {late} ms later', may_be_lost=late <= 30)
+        time.sleep(1.2)
+    again(f'{s}, something gone')
+
+# Nothing over the button at all, so that every tap gets to Finder. The bar that draws itself doesn't even report it.
+for s in ('plain', 'bar', 'split', 'drawnbar'):
+    ready(s, cover_on=False)
+    at = PILL if s == 'plain' else BAR
+    for i in range(5):
+        clear_log()
+        fingers(tap_at(at))
+        outcome(f'{s}, not covered', i + 1)
+    for gap in (100, 200):
+        clear_log()
+        fingers(tap_at(at), gap, tap_at(at))
+        outcome(f'{s}, not covered', f'two taps {gap} ms apart')
+    again(f'{s}, not covered')
+ready('bar', cover_on=False)
+clear_log()
+fingers(tap_at(BAR), 900, 'key:4')
+time.sleep(2.5)
+expect('closed again soon after a slip: Home as it was', not panel_open() and 'FINDER CLOSED' in told(), f'{told()} {finder_log()}')
+clear_log()
+fingers(tap_at((100, 375)))
+time.sleep(1)
+expect('and it reacts', told() == ['ICON App 0'], str(told()))
+for g in notes:
+    again(g)
+report(PKG, ONE_UI_HOME)

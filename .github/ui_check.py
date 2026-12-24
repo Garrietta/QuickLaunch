@@ -133,14 +133,14 @@ time.sleep(1.5)
 expect('back closes the panel, keyboard or not', not panel_open())
 sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
 time.sleep(3)
-tap('Muse', hold=True)
+tap('Muse' if find('Muse') else 'Chrome', hold=True)  # which apps there are depends on the Android version
 shot('23-menu-app', 1.5)
 key(4)
 time.sleep(1)
 expect('back closes only the menu', panel_open())
 query('weather tomorrow')
 time.sleep(3)
-tap('weather tomorrow new york', hold=True) or tap('Chrome', hold=True)
+tap(next((t for t, _, _ in nodes() if t.startswith('weather tomorrow ')), 'Chrome'), hold=True)
 shot('24-menu-search', 1.5)
 query('taylor swift')
 time.sleep(4)
@@ -183,7 +183,11 @@ wait_for('yes please')
 shot('31-reply', 0.5)
 key(66)
 time.sleep(3)
-expect('reply sent from the notification', 'REPLY: yes please' in agent_log(), agent_log().strip()[-200:])
+expect('reply sent from the notification', 'reply: yes please' in agent_log().lower(), agent_log().strip()[-200:])
+
+def assistant():
+    return ' | ' + ' / '.join(l[6:18] + ' ' + l.split(': ', 1)[1] for l in app_log().splitlines() if 'assistant' in l or 'overlay' in l)[-900:]
+
 
 # The full assistant: opens from the button, sees the screen, reads shortcuts.
 home()
@@ -195,7 +199,7 @@ clear_log()
 key(219)
 time.sleep(5)
 expect('assistant button opens the panel', panel_open())
-expect('it can ask about the screen', 'This screen' in rows(), rows()[:300])
+expect('it can ask about the screen', 'This screen' in rows(), rows()[:300] + assistant())
 shot('32-assistant', 0.5)
 at = find('Muse')
 chips = [b for t, d, b in nodes() if t == 'Muse']
@@ -345,7 +349,7 @@ for _ in range(3):  # the picture of the screen can take a busy emulator longer 
     s = seen()
     if 'This screen' in s:
         break
-expect('release build is a full assistant', 'This screen' in s, ' / '.join(sorted(s))[:400])
+expect('release build is a full assistant', 'This screen' in s, ' / '.join(sorted(s))[:400] + assistant() + sh('dumpsys voiceinteraction')[:1500])
 tap('Muse', hold=True)
 time.sleep(1.5)
 shot('71-release-assistant', 0.5, log=False)

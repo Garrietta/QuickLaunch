@@ -7,7 +7,9 @@ import android.content.res.Resources
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlin.math.abs
 
 /**
  * Finds Samsung's Finder among the views of One UI Home: a small button next to Google's search box, or, with
@@ -28,7 +30,11 @@ class FinderButton(private val context: Context) {
         val place: Rect,
         /** The end of it that belongs to the microphone, if there is one. */
         val mic: Rect?,
-    )
+    ) {
+        /** What it says about itself, for recognizing it by. */
+        internal val kind = node.className?.toString()
+        internal val description = node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+    }
 
     private class Parts(val button: AccessibilityNodeInfo, val mic: AccessibilityNodeInfo?) {
         fun refresh() = button.refresh() && mic?.refresh() != false
@@ -100,6 +106,23 @@ class FinderButton(private val context: Context) {
         val inside = childrenOf(n).sortedByDescending { it.drawingOrder }
         for (c in inside) topmost(c, x, y, depth + 1)?.let { return it }
         return n.takeIf { it.isClickable }
+    }
+
+    /**
+     * Whether the report of a tap, [tapped], is about [b], going by what it says; null if that doesn't settle it. This
+     * saves asking One UI Home, which is busy opening Finder by then.
+     */
+    fun isAbout(tapped: AccessibilityEvent, b: Found): Boolean? {
+        if (b.kind == null || tapped.className?.toString() != b.kind) return false
+        val description = tapped.contentDescription?.toString()
+        return if (tapped.text.any { isName(it) } || isName(description) || b.description != null && description == b.description) true else null
+    }
+
+    /** Whether [n] is [b]: the same view, or, if One UI Home has made it anew, one in the same place and just as large. */
+    fun isSame(n: AccessibilityNodeInfo, b: Found): Boolean {
+        if (n == b.node) return true
+        val r = boundsOf(n)
+        return abs(r.left - b.own.left) + abs(r.top - b.own.top) + abs(r.right - b.own.right) + abs(r.bottom - b.own.bottom) < dp(15)
     }
 
     private fun byId(root: AccessibilityNodeInfo): Parts? =
@@ -212,7 +235,7 @@ class FinderButton(private val context: Context) {
     private fun says(n: AccessibilityNodeInfo) = !n.text.isNullOrBlank() || !n.contentDescription.isNullOrBlank()
 
     /** "Finder", or "Finder, Button" and the like. */
-    fun isName(s: CharSequence?): Boolean = s != null && s.trim().let { t ->
+    private fun isName(s: CharSequence?): Boolean = s != null && s.trim().let { t ->
         names.any { name -> t.startsWith(name, ignoreCase = true) && (t.length == name.length || t[name.length] == ',' && t.length < name.length + 24) }
     }
 

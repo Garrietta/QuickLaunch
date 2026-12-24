@@ -212,7 +212,7 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
                     inUse = true
                     removeCallbacks(forgotten)
                     glow(shapeAt(e.rawX, e.rawY))
-                    postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+                    postDelayed(hold, ViewConfiguration.getLongPressTimeout() + LONGER_MS)
                     listener.onTouched()
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -243,5 +243,10 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
             }
             return true
         }
+    }
+
+    private companion object {
+        /** Holding opens Samsung's Finder, which a slow tap must not: so it takes a little longer than elsewhere. */
+        const val LONGER_MS = 250L
     }
 }
