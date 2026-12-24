@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -45,6 +46,7 @@ class Launcher : Activity() {
     private var finder: View? = null
     private var page = 0
     private var style = "plain"
+    private var busyUntil = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +59,10 @@ class Launcher : Activity() {
     /** Home was pressed, or a test wants another kind of button. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (SystemClock.uptimeMillis() < busyUntil) { // One UI Home does the same
+            say("HOME IGNORED")
+            return
+        }
         closeFinder()
         closeDrawer()
         intent.getStringExtra("style")?.let { build(it) }
@@ -157,6 +163,7 @@ class Launcher : Activity() {
     private fun openFinder() {
         if (finder != null) return
         say("FINDER OPENED")
+        busyUntil = SystemClock.uptimeMillis() + 150
         val f = FrameLayout(this)
         f.setBackgroundColor(0xEE101018.toInt())
         f.isClickable = true

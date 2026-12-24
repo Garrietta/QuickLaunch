@@ -103,6 +103,7 @@ class QuickLaunchApp : Application() {
         screen = ScreenContext(this)
         composer = Composer(this)
         KeyboardUtil.touchOnly = testInt("test_touch", 0) != 0
+        KeyboardUtil.reportedFirst = testInt("test_ime", 0)
 
         // Runs while the panel is being built; it waits a few ms for the apps at most.
         Bg.bg.post {

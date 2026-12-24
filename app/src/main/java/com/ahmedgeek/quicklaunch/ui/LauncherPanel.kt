@@ -105,7 +105,10 @@ class LauncherPanel(
 
     /** The arrow keys were used, so new results must not move the selection back to the top. */
     private var movedByKeys = false
-    private var launched = false
+
+    /** Something was opened from here, so the panel is on its way out. */
+    var launched = false
+        private set
     private var active = false
     private var dragging = false
 

@@ -37,8 +37,9 @@ import kotlin.math.abs
  *    it changes. Each time it looks where the button is now, if anywhere ([FinderButton]).
  *  - What wasn't meant for the button goes on to the Home screen: swipes that begin on it, and a tap when the button
  *    turns out to be gone. Holding the button opens Samsung's Finder. The microphone listens for Quick Launch.
- *  - If Finder opens anyway, because a tap came before the cover was back in place, it is closed again and
- *    Quick Launch opens.
+ *  - A tap can still come before the cover is back in place: Android takes up to half a second to tell that something
+ *    has gone from the screen. Then One UI Home reports the tap itself. Quick Launch opens at once, on top of the
+ *    Finder that is just opening, and that one is sent away behind it ([slipped]).
  */
 class FinderService : AccessibilityService(), ButtonCover.Listener {
     /** What was on the screen when the service last looked. */
@@ -54,7 +55,10 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         FINDER,
     }
 
-    private class Look(val sight: Sight, val button: FinderButton.Found? = null, val keyboard: Boolean = false)
+    private class Look(val sight: Sight, val button: FinderButton.Found? = null, under: Boolean = false) {
+        /** One UI Home is on the screen, if only underneath something else. */
+        val atHome = under || sight != Sight.AWAY
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("ql-finder").apply { start() }
@@ -68,6 +72,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     private var last = Look(Sight.AWAY)
 
     /** When the button was last seen, and where; that is forgotten when the screen changes shape. */
+    @Volatile
     private var seenAt = 0L
     private var spot: FinderButton.Found? = null
 
@@ -80,6 +85,10 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
 
     /** The panel is open. It is underneath the cover, so the cover has to go. */
     private var panelUp = false
+
+    /** And it was opened over the Home screen with the button on it. */
+    private var overButton = false
+    private var opening = false
 
     /** A touch is on its way through to the Home screen. */
     private var passing = false
@@ -94,18 +103,30 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     /** Samsung's button was tapped itself, at this time. */
     private var tappedAt = 0L
 
-    /** Finder is being closed: until when that is worth trying, and when it was last told to. 0 when it isn't. */
-    private var closeUntil = 0L
-    private var closeAt = 0L
+    /** Samsung's Finder is, or was, open behind Quick Launch; how often and when it has been told to go. */
+    private var behind = false
+    private var sent = 0
+    private var sentAt = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         app = QuickLaunchApp.get(this)
         finder = FinderButton(this)
         cover = ButtonCover(this, this)
-        app.overlay.onShowing = { up ->
-            panelUp = up
-            if (up) cover.hide() else look(0)
+        app.overlay.onOpened = {
+            panelUp = true
+            overButton = opening || last.sight == Sight.BUTTON
+            cover.hide()
+        }
+        app.overlay.onClosed = { back ->
+            panelUp = false
+            // The Home screen is as it was, so be there before the next tap, and make sure afterwards.
+            if (back && overButton) {
+                backUntil = SystemClock.uptimeMillis() + BEHIND_MS
+                listen(closely = true)
+                spot?.let { layCover(it) }
+            }
+            look(0)
         }
         panelUp = app.overlay.isShowing
         listen(closely = false)
@@ -116,7 +137,8 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     override fun onDestroy() {
         if (instance === this) {
             instance = null
-            app.overlay.onShowing = null
+            app.overlay.onOpened = null
+            app.overlay.onClosed = null
         }
         if (::cover.isInitialized) cover.remove()
         main.removeCallbacksAndMessages(null)
@@ -128,7 +150,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
 
     private var closely: Boolean? = null
 
-    /** Changes within windows are only of interest, and only asked for, while One UI Home is in front. */
+    /** What happens within windows is only of interest, and only asked for, while One UI Home is on the screen. */
     private fun listen(closely: Boolean) {
         if (closely == this.closely) return
         val info = serviceInfo ?: return
@@ -148,17 +170,19 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         // The clock in the status bar, a widget that counts seconds.
         if (!fromHome && event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         when (event.eventType) {
-            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> look(30)
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> look(if (last.sight == Sight.AWAY) 0 else 30)
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val now = SystemClock.uptimeMillis()
                 if (fromHome) {
                     goneUntil = 0
+                    listen(closely = true)
                     // The button is most likely where it was: cover it first and make sure afterwards.
                     if (last.sight == Sight.AWAY && !panelUp && !passing) {
                         backUntil = now + BEHIND_MS
                         spot?.let { layCover(it) }
                     }
-                } else if (from != packageName && from != SYSTEM_UI && event.contentChangeTypes == 0 && !passing) {
+                } else if (from != packageName && from != SYSTEM_UI && event.isFullScreen && event.contentChangeTypes == 0 && !passing) {
+                    // An app, not one of the small things that also announce themselves: a keyboard, a recorder's button.
                     backUntil = 0
                     goneUntil = now + BEHIND_MS
                     cover.hide()
@@ -166,14 +190,16 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
                 look(0)
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> look(90)
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> if (fromHome) {
-                val at = spot?.own
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> if (fromHome && !panelUp) spot?.let { b ->
                 val clicked = @Suppress("DEPRECATION") AccessibilityEvent.obtain(event)
-                work.post {
+                work.postAtFrontOfQueue { // ahead of any look
+                    // An app in the list may well be where the button was, and a setting be called the same; only the
+                    // button is in the same place and just as large.
                     val r = clicked.source?.let { n -> Rect().also { n.getBoundsInScreen(it) } }
-                    // An app in the list may well be where the button was; only the button is just as large.
-                    val same = r != null && at != null && abs(r.left - at.left) + abs(r.top - at.top) + abs(r.right - at.right) + abs(r.bottom - at.bottom) < 40
-                    if (same || clicked.text.any { finder.isName(it) }) main.post { tappedAt = SystemClock.uptimeMillis() }
+                    val a = b.own
+                    val same = if (r != null) abs(r.left - a.left) + abs(r.top - a.top) + abs(r.right - a.right) + abs(r.bottom - a.bottom) < 40
+                    else clicked.text.any { finder.isName(it) } && SystemClock.uptimeMillis() - seenAt < 1_500
+                    if (same) main.post { if (instance === this) slipped() }
                 }
             }
         }
@@ -228,17 +254,15 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
 
     private fun lookNow(): Look {
         val above = ArrayList<AccessibilityWindowInfo>()
-        val all = windows.sortedByDescending { it.layer }
-        val keyboard = all.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         val thoroughly = thoroughly.getAndSet(false)
         var home: Look? = null
-        for (w in all) {
+        for (w in windows.sortedByDescending { it.layer }) {
             if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
                 val root = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) w.getRoot(0) else w.root
                 when (root?.packageName?.toString()) {
                     // In case One UI Home has more than one window: any of them may be the one with the button.
-                    FinderButton.HOME -> lookAtHome(root, above, keyboard, thoroughly).let { if (it.sight == Sight.HOME) home = home ?: it else return it }
-                    FinderButton.FINDER_APP -> return Look(Sight.FINDER, keyboard = keyboard)
+                    FinderButton.HOME -> lookAtHome(root, above, thoroughly).let { if (it.sight == Sight.HOME) home = home ?: it else return it }
+                    FinderButton.FINDER_APP -> return Look(Sight.FINDER)
                 }
             }
             above.add(w)
@@ -246,10 +270,10 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         return home ?: Look(Sight.AWAY)
     }
 
-    private fun lookAtHome(root: AccessibilityNodeInfo, above: List<AccessibilityWindowInfo>, keyboard: Boolean, thoroughly: Boolean): Look {
+    private fun lookAtHome(root: AccessibilityNodeInfo, above: List<AccessibilityWindowInfo>, thoroughly: Boolean): Look {
         val button = finder.find(root, thoroughly)
         if (button == null) {
-            if (finder.isFinderOpen(root)) return Look(Sight.FINDER, keyboard = keyboard)
+            if (finder.isFinderOpen(root)) return Look(Sight.FINDER)
             note(root)
             finder.tryAgainIn.let { if (it > 0) main.post { look(it, thoroughly) } }
             return Look(Sight.HOME)
@@ -258,7 +282,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         if (thoroughly || buried) buried = !finder.isOnTop(root, button)
         if (buried) return Look(Sight.HOME, button)
         // The notification shade, a pop-up window: then a touch there isn't for the Home screen.
-        return if (above.any { covers(it, button.place) }) Look(Sight.AWAY) else Look(Sight.BUTTON, button)
+        return if (above.any { covers(it, button.place) }) Look(Sight.AWAY, button, under = true) else Look(Sight.BUTTON, button)
     }
 
     private fun covers(w: AccessibilityWindowInfo, r: Rect): Boolean {
@@ -279,8 +303,8 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
             debug("${l.sight} ${l.button?.place?.toShortString() ?: ""}")
             look(200) // things are moving
         }
-        listen(closely = l.sight != Sight.AWAY)
         val now = SystemClock.uptimeMillis()
+        listen(closely = l.atHome || now < backUntil)
         l.button?.let { spot = it }
         when {
             l.sight == Sight.BUTTON && now < goneUntil -> look(100)
@@ -291,12 +315,13 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
             l.sight == Sight.AWAY && now < backUntil -> look(100)
             else -> cover.hide()
         }
-        when {
-            panelUp && closeUntil > 0 -> stopClosing() // somebody was quicker
-            l.sight == Sight.FINDER -> onFinder(now, l.keyboard)
-            closeUntil > 0 -> onFinderGone(now)
-            before.sight == Sight.FINDER -> finderWanted = false
+        when (l.sight) {
+            Sight.FINDER -> onFinder(now)
+            // Gone, unless it has yet to come up.
+            Sight.BUTTON, Sight.HOME -> if (sent > 0 || now - tappedAt > 1_000) behind = false
+            Sight.AWAY -> {}
         }
+        if (before.sight == Sight.FINDER && l.sight != Sight.FINDER) finderWanted = false
         lookedSinceTouch = true
         tap?.let { decide(it) }
     }
@@ -415,44 +440,53 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         cover.release()
         cover.hide()
         app.screen.clear() // whatever the assistant saw last belongs to another time
+        opening = true
         if (app.overlay.canShow()) app.overlay.show { shown -> if (!shown) EntryActivity.openActivityHost(app) }
         else EntryActivity.openActivityHost(app)
+        opening = false
     }
 
     // ---- Finder opened after all ---------------------------------------------------------------
 
-    private fun onFinder(now: Long, keyboard: Boolean) {
-        if (finderWanted || panelUp) return
-        if (closeUntil == 0L) {
+    /**
+     * Samsung's button got the tap, and its Finder is opening. Quick Launch opens on top of it right away. What is
+     * underneath is told to go by pressing Home, which reaches it there, unlike Back.
+     */
+    private fun slipped() {
+        tappedAt = SystemClock.uptimeMillis()
+        if (finderWanted || panelUp || behind) return
+        Log.i(QuickLaunchApp.TAG, "finder: a tap slipped through to Samsung's")
+        behind = true
+        sent = 0
+        sentAt = 0
+        open()
+        // One UI Home ignores it while Finder is still coming up.
+        main.postDelayed({ if (behind && panelUp && sent == 0) sendAway() }, OPENING_MS)
+    }
+
+    private fun onFinder(now: Long) {
+        if (finderWanted) return
+        if (!behind) {
             // From the button, not from the search box in the app list: that one takes longer to get to.
-            if (now - tappedAt > 2_000 && now - seenAt > 700) return
-            closeUntil = now + 2_500
-            closeAt = 0
+            if (!panelUp && (now - tappedAt < 2_000 || now - seenAt < 700)) slipped()
+        } else if (sent >= 4) { // it won't go: leave it be
+            behind = false
+        } else {
+            if (now - maxOf(tappedAt, sentAt) > OPENING_MS) sendAway()
+            look(100)
         }
-        if (now > closeUntil) return stopClosing() // it won't go away: leave it be
-        // Back puts a keyboard away first, and only then Finder. Either takes a moment to show.
-        val wait = closeAt + 260 - now
-        if (wait <= 0) {
-            closeAt = now
-            debug("Finder is open${if (keyboard) " with a keyboard" else ""}, closing it")
+    }
+
+    private fun sendAway() {
+        sent++
+        sentAt = SystemClock.uptimeMillis()
+        debug("Finder is open${if (panelUp) " behind Quick Launch" else ""}, sending it away")
+        if (panelUp) {
+            app.overlay.stayThroughHome()
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        } else {
             performGlobalAction(GLOBAL_ACTION_BACK)
         }
-        look(60)
-    }
-
-    private fun onFinderGone(now: Long) {
-        if (last.sight == Sight.AWAY) { // its keyboard is still going down over the button, or it is some other app by now
-            if (now > closeUntil) stopClosing() else look(60)
-            return
-        }
-        stopClosing()
-        Log.i(QuickLaunchApp.TAG, "finder: closed Samsung's and opened Quick Launch")
-        open()
-    }
-
-    private fun stopClosing() {
-        closeUntil = 0
-        tappedAt = 0
     }
 
     // ---- For the settings ----------------------------------------------------------------------
@@ -468,6 +502,9 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
 
     companion object {
         private const val BEHIND_MS = 500L
+
+        /** Samsung's Finder is open, and One UI Home listens again, after this long. */
+        private const val OPENING_MS = 300L
         private const val SYSTEM_UI = "com.android.systemui"
         private const val FOUND = "Found"
 

@@ -5,10 +5,12 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -18,6 +20,7 @@ import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
+import kotlin.math.abs
 
 /**
  * Where the card sits and how much room the results get: under the status bar, clear of the keyboard,
@@ -51,11 +54,18 @@ class PanelFrame(
         private set
     var onRoomChanged: (() -> Unit)? = null
 
-    /** The keyboard was asked for and is on its way. */
+    /**
+     * The keyboard was asked for and hasn't come to rest yet. Until it has, its place is kept free and nothing
+     * moves: newer Android versions report it as there first and slide it in afterwards, or even take it back in between.
+     */
     private var expecting = false
 
     /** It may well be there now and gone in a moment: only what is there when the wait is over counts. */
     private var unsettled = false
+
+    /** Slides of the keyboard that have begun, or are just about to, and haven't ended. */
+    private val sliding = ArrayList<WindowInsetsAnimationCompat>(2)
+    private val atRest = Runnable { if (keyboardVisible && sliding.isEmpty()) hasArrived() }
 
     /** It is taking its time: ask for it again. Requests can get lost while windows come and go. */
     var onKeyboardLate: (() -> Unit)? = null
@@ -87,6 +97,9 @@ class PanelFrame(
     /** What moves the card at the moment: the keyboard's own slide, or an animator of ours. */
     private var slide: Any? = null
     private var slideFrom = 0
+
+    /** A slide of the keyboard has been announced, but not yet where it begins. */
+    private var unsure = false
     private var barAtBottom = false
     private val slideLost = Runnable { endSlide() }
 
@@ -97,28 +110,44 @@ class PanelFrame(
             val ime = insets.getInsets(IME).bottom
             keyboardVisible = ime > bars.bottom
             if (keyboardVisible) {
-                if (!unsettled) expecting = false
                 keyboardHeight = ime
+                awaitRest(REST_MS)
             }
             val before = keyboard
             keyboard = if (expecting) maxOf(ime, usualKeyboard()) else ime
             if (keyboard != before && slide is Animator) dropSlide() // ours was on its way to somewhere else
             fit()
             val changed = roomIs(!keyboardVisible && !expecting)
-            // Gone without a slide of its own to follow: then this makes one. Coming up like that, it gets its place at once.
-            if (slide == null && roomy && over(placed) > over(keyboard) && scroll.isLaidOut) slideAlone()
+            // Without a slide of the keyboard to follow this makes one; if one is announced after all, that takes over.
+            val wayDown = roomy && over(placed) > over(keyboard)
+            val wayUp = changed && !roomy && !expecting && SLIDES && over(placed) < over(keyboard)
+            if (slide == null && (wayDown || wayUp) && scroll.isLaidOut) slideAlone()
             if (changed) onRoomChanged?.invoke()
             if (slide == null) place(keyboard)
             insets
         }
-        // Before Android 11 there is no following the keyboard: it is there or it isn't.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) ViewCompat.setWindowInsetsAnimationCallback(windowRoot, FollowKeyboard())
+        if (SLIDES) ViewCompat.setWindowInsetsAnimationCallback(windowRoot, FollowKeyboard())
         val again = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) ViewCompat.requestApplyInsets(windowRoot)
         }
         windowRoot.addOnLayoutChangeListener(again)
         searchBar.addOnLayoutChangeListener(again) // grows with a long prompt
         keysHint.addOnLayoutChangeListener(again)
+        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) windowRoot.viewTreeObserver.addOnPreDrawListener(EveryFrame())
+    }
+
+    /** For the emulator check: where the card is in every frame of the panel's first moments. */
+    private inner class EveryFrame : ViewTreeObserver.OnPreDrawListener {
+        private var began = 0L
+
+        override fun onPreDraw(): Boolean {
+            val now = SystemClock.uptimeMillis()
+            if (began == 0L) began = now
+            val off = card.translationY.toInt()
+            Log.d(QuickLaunchApp.TAG, "frame: ${now - began} ms, card ${card.top + off}..${card.bottom + off}, keyboard $keyboard${if (expecting) " expected" else ""}")
+            if (now - began > 1_500) windowRoot.viewTreeObserver.removeOnPreDrawListener(this)
+            return true
+        }
     }
 
     // ---- How tall the keyboard is --------------------------------------------------------------
@@ -151,11 +180,24 @@ class PanelFrame(
         if (windowRoot.isAttachedToWindow) ViewCompat.requestApplyInsets(windowRoot)
     }
 
+    /** It is there. If nothing about it moves for this long, that's it. */
+    private fun awaitRest(ms: Long) {
+        if (!expecting || unsettled) return
+        windowRoot.removeCallbacks(atRest)
+        windowRoot.postDelayed(atRest, ms)
+    }
+
+    private fun hasArrived() {
+        expecting = false
+        unsettled = false
+        windowRoot.removeCallbacks(noKeyboard)
+        windowRoot.removeCallbacks(atRest)
+    }
+
     private fun waitedForKeyboard() {
         if (!expecting) return
         if (keyboardVisible) {
-            expecting = false
-            unsettled = false
+            hasArrived()
         } else if (!askedAgain) {
             unsettled = false
             askedAgain = true
@@ -170,8 +212,8 @@ class PanelFrame(
 
     /** The panel is closing; a keyboard that hasn't come yet says nothing about the next time. */
     fun onHidden() {
-        expecting = false
-        windowRoot.removeCallbacks(noKeyboard)
+        hasArrived()
+        sliding.clear()
         endSlide()
     }
 
@@ -224,23 +266,32 @@ class PanelFrame(
 
     private inner class FollowKeyboard : WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_STOP) {
         override fun onPrepare(animation: WindowInsetsAnimationCompat) {
-            // While the panel opens, the keyboard's place is already being kept free.
-            if (animation.typeMask and IME != 0 && !expecting) startSlide(animation)
+            if (animation.typeMask and IME == 0) return
+            sliding.add(animation)
+            if (!expecting) startSlide(animation)
         }
 
         override fun onProgress(insets: WindowInsetsCompat, running: MutableList<WindowInsetsAnimationCompat>): WindowInsetsCompat {
-            if (running.any { it === slide }) slideTo(insets.getInsets(IME).bottom)
+            if (running.any { it === slide }) {
+                val ime = insets.getInsets(IME).bottom
+                // The card goes along with a keyboard that it stands on, and with no other.
+                if (unsure && abs(over(ime) - over(placed)) > over(usualKeyboard()) / 2) endSlide() else slideTo(ime)
+                unsure = false
+            }
             return insets
         }
 
         override fun onEnd(animation: WindowInsetsAnimationCompat) {
+            sliding.remove(animation)
             if (animation === slide) endSlide()
+            if (keyboardVisible) awaitRest(REST_MS / 3) // another one may well be next
         }
     }
 
     private fun startSlide(by: Any) {
         val before = slide
         slide = by
+        unsure = by is WindowInsetsAnimationCompat
         (before as? Animator)?.cancel()
         slideFrom = placed
         scroll.startGrowing()
@@ -324,6 +375,12 @@ class PanelFrame(
 
     private companion object {
         val IME = WindowInsetsCompat.Type.ime()
+
+        /** Before Android 11 there is no following the keyboard: it is there or it isn't. */
+        val SLIDES = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+
+        /** By then the slide of a keyboard that says it is there would have begun. */
+        const val REST_MS = 250L
 
         /** Long enough for a keyboard to come up, twice in a row. */
         const val KEYBOARD_MS = 900L

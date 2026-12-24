@@ -44,6 +44,26 @@ def covered():
     return cover() is not None
 
 
+def moments():
+    """The stand-in's log and the app's, in order: (milliseconds of the day, what)."""
+    text = subprocess.run(['adb', 'logcat', '-d', '-s', 'QLHOME:I', 'QLAGENT:I', 'QL:D'], capture_output=True, text=True, errors='replace').stdout
+    out = []
+    for l in text.splitlines():
+        m = re.match(r'\d\d-\d\d (\d\d):(\d\d):(\d\d)\.(\d\d\d) .*? (QL\w*)\s*: (.*)', l)
+        if m:
+            h, mi, s, ms = map(int, m.groups()[:4])
+            out.append((((h * 60 + mi) * 60 + s) * 1000 + ms, m.group(6)))
+    return out
+
+
+def between(first, then):
+    """Milliseconds from one thing in the log to the next that comes after it, None if they weren't there."""
+    seen = moments()
+    a = next((t for t, w in seen if first in w), None)
+    b = next((t for t, w in seen if a is not None and t >= a and then in w), None)
+    return b - a if b is not None else None
+
+
 def press(ms=0, at=PILL):
     x, y = at
     sh(f'input swipe {x} {y} {x} {y} {ms}' if ms else f'input tap {x} {y}')
@@ -261,16 +281,61 @@ time.sleep(3)
 prefs(**BASE, **DONE, test_cover=0)
 service(f'{PKG}/{FINDER}')
 style('plain')
-clear_log()
-press()
-time.sleep(4)
-expect('Finder that opened anyway is closed, and Quick Launch opens', panel_open() and 'FINDER CLOSED' in told(), f'{told()} {finder_log()}')
-key(4)
+for s in ('plain', 'bar', 'drawnbar'):
+    style(s)
+    clear_log()
+    press(at=BAR if s in WIDE else PILL)
+    time.sleep(4)
+    late = between('FINDER TAPPED', 'overlay first draw')
+    expect(f'{s}: when Finder opens anyway, Quick Launch opens on top of it', panel_open() and 'FINDER OPENED' in told(), f'{told()} {finder_log()}')
+    say(f'{s}: {late} ms after the tap')
+    expect(f'{s}: without waiting for Finder to be gone', late is not None and late < (between('FINDER TAPPED', 'FINDER CLOSED') or 9999), f'{late}')
+    expect(f'{s}: Finder is closed behind it', 'FINDER CLOSED' in told(), f'{told()} {finder_log()}')
+    expect(f'{s}: and Quick Launch stays, with the keyboard', panel_open() and keyboard_up(), finder_log())
+    if s == 'bar':
+        shot('24-slipped', 0.5, log=False)
+    key(4)
+    time.sleep(1.5)
+    clear_log()
+    press(at=(200, 750))
+    time.sleep(1)
+    expect(f'{s}: with the Home screen behind it', told() == ['ICON App 0'], str(told()))
+
+# One after the other as quickly as it goes, and right after something else has gone from the screen: wherever the cover
+# is by then, the tap has to end in Quick Launch.
+prefs(**BASE, **DONE)
+service(f'{PKG}/{FINDER}')
+sh(f'appops set {AGENT} SYSTEM_ALERT_WINDOW allow')
+style('bar')
+slips = 0
+press(at=BAR)
+time.sleep(2.5)
+for wait in (0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5, 0.8):
+    clear_log()
+    sh(f'input keyevent 4 & sleep {wait}; input tap {BAR[0]} {BAR[1]}; wait')
+    time.sleep(3)
+    slipped = 'FINDER TAPPED' in told()
+    slips += slipped
+    expect(f'closed and tapped again after {wait} s: open', panel_open() and ('FINDER CLOSED' in told()) == ('FINDER OPENED' in told()), f'slipped: {slipped} {told()} {finder_log()}')
+    if not panel_open():
+        press(at=BAR)
+        time.sleep(2.5)
+say(f'{slips} of 8 got past the cover')
+home()
 time.sleep(1.5)
-clear_log()
-press(at=(200, 750))
-time.sleep(1)
-expect('with the Home screen behind it', told() == ['ICON App 0'], str(told()))
+slips = 0
+for wait in (0, 0.04, 0.08, 0.12, 0.2, 0.35, 0.6):
+    clear_log()
+    sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.COUNTDOWN --ei ms 2000')
+    sh(f'sleep {1.9 + wait}; input tap {BAR[0]} {BAR[1]}')
+    time.sleep(3.5)
+    gone = between('COUNTDOWN GONE', 'FINDER TAPPED') or between('COUNTDOWN GONE', 'a tap on')
+    slipped = 'FINDER TAPPED' in told()
+    slips += slipped
+    expect(f'tapped {gone} ms after a window over it had gone: open', panel_open() and ('FINDER CLOSED' in told()) == ('FINDER OPENED' in told()), f'slipped: {slipped} {told()} {finder_log()}')
+    home()
+    time.sleep(1.5)
+say(f'{slips} of 7 got past the cover')
 
 # Settings: what it says about itself.
 prefs(**BASE, **DONE)

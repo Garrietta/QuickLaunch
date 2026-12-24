@@ -41,16 +41,24 @@ class OverlayController(private val app: QuickLaunchApp) {
 
     val isShowing: Boolean get() = root != null
 
-    /** Told when the panel opens and when it closes. */
-    var onShowing: ((Boolean) -> Unit)? = null
+    var onOpened: (() -> Unit)? = null
+
+    /** Told whether what was behind the panel is most likely still there: it was put away, and nothing was opened. */
+    var onClosed: ((backToWhatWasBehind: Boolean) -> Unit)? = null
 
     /** The system sends this on Home, Recents and similar; an overlay window gets no focus loss for those. */
     private val closeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_CLOSE_SYSTEM_DIALOGS) hide()
+            if (intent.action == Intent.ACTION_CLOSE_SYSTEM_DIALOGS && SystemClock.uptimeMillis() > stayUntil) hide()
         }
     }
     private var receiverRegistered = false
+    private var stayUntil = 0L
+
+    /** Home is about to be pressed for the sake of what is behind the panel. The panel stays. */
+    fun stayThroughHome() {
+        stayUntil = SystemClock.uptimeMillis() + 1_000
+    }
 
     fun canShow(): Boolean = Settings.canDrawOverlays(app)
 
@@ -73,7 +81,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         LayoutInflater.from(themed).inflate(R.layout.activity_launch, newRoot, true)
 
         val host = object : LauncherPanel.Host {
-            override fun dismiss() = hide()
+            override fun dismiss() = hide(back = panel?.launched == false)
             override fun onDragStarted() = setPassThrough(true)
             override fun onDragCancelled() = setPassThrough(false)
             override fun setBehind(dim: Float, blurRadius: Int) = applyBehind(dim, blurRadius)
@@ -103,7 +111,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         }
         root = newRoot
         panel = newPanel
-        onShowing?.invoke(true)
+        onOpened?.invoke()
         // Some apps (Settings, secure screens) set HIDE_NON_SYSTEM_OVERLAY_WINDOWS: our window then exists but is
         // never shown or focused. Focus is the only client-visible signal, and WM defers focus changes until the
         // pending transition ends, so the timeout has to be generous and counted from our first frame.
@@ -171,9 +179,11 @@ class OverlayController(private val app: QuickLaunchApp) {
         })
     }
 
-    fun hide() {
+    /** [back]: to whatever was there before. */
+    fun hide(back: Boolean = false) {
         val r = root ?: return
         root = null
+        stayUntil = 0
         panel?.onHidden()
         panel = null
         if (receiverRegistered) {
@@ -189,7 +199,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         } catch (e: RuntimeException) {
             Log.w(QuickLaunchApp.TAG, "overlay removeView failed", e)
         }
-        onShowing?.invoke(false)
+        onClosed?.invoke(back)
     }
 
     private fun buildLayoutParams(panel: LauncherPanel): WindowManager.LayoutParams {
