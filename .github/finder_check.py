@@ -61,6 +61,10 @@ for s, place in KINDS.items():
     time.sleep(2)
     expect(f'{s}: a tap on it opens Quick Launch', panel_open(), f'{told()} {finder_log()}')
     expect(f'{s}: and Finder never hears of it', not any('FINDER' in t for t in told()), str(told()))
+    for _ in range(8):  # it stays until the panel gets the touches, which takes long the first time
+        if not covered():
+            break
+        time.sleep(0.5)
     expect(f'{s}: the cover is out of the way of the panel', not covered())
     if s in ('plain', 'bar'):
         shot(f'22-opened-from-{s}', 1.5, log=False)

@@ -109,13 +109,13 @@ class FinderButton(private val context: Context) {
     }
 
     /**
-     * Whether the report of a tap, [tapped], is about [b], going by what it says; null if that doesn't settle it. This
-     * saves asking One UI Home, which is busy opening Finder by then.
+     * Whether the report of a tap, [tapped], is clearly about [b], going by what it says. That saves asking One UI Home,
+     * which is busy opening Finder by then. If it isn't clear, only [isSame] can tell.
      */
-    fun isAbout(tapped: AccessibilityEvent, b: Found): Boolean? {
+    fun isAbout(tapped: AccessibilityEvent, b: Found): Boolean {
         if (b.kind == null || tapped.className?.toString() != b.kind) return false
         val description = tapped.contentDescription?.toString()
-        return if (tapped.text.any { isName(it) } || isName(description) || b.description != null && description == b.description) true else null
+        return tapped.text.any { isName(it) } || isName(description) || b.description != null && description == b.description
     }
 
     /** Whether [n] is [b]: the same view, or, if One UI Home has made it anew, one in the same place and just as large. */

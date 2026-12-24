@@ -77,7 +77,7 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
     /** Asked to go meanwhile. It stays that long, or the touch would be lost. */
     private var leaving = false
 
-    /** Out of the way of touches, although still there. */
+    /** Out of the way of touches, although still there: it is back in the way sooner than if it had to be shown again. */
     private var through = false
 
     /** A touch that was meant to go through ended here after all: Android hadn't caught up yet. */
@@ -111,6 +111,11 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
         leaving = false
         place = null
         view.visibility = View.GONE
+    }
+
+    /** Out of the way for a while, but ready. */
+    fun rest() {
+        if (inUse) leaving = true else letThrough()
     }
 
     /** What the finger wanted has been seen to. */

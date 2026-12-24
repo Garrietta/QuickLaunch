@@ -56,6 +56,8 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     }
 
     private class Look(val sight: Sight, val button: FinderButton.Found? = null, private val under: Boolean = false) {
+        val at = SystemClock.uptimeMillis()
+
         /** One UI Home is on the screen, if only underneath something else. */
         val atHome get() = under || sight != Sight.AWAY
 
@@ -178,7 +180,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         }
     }
 
-    private val uncover = Runnable { if (panelUp) cover.hide() }
+    private val uncover = Runnable { if (panelUp) cover.rest() }
 
     override fun onDestroy() {
         if (instance === this) {
@@ -254,9 +256,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
 
     /** One UI Home reports a tap on something of its own. It should never be on the button, [b]. */
     private fun onTapped(event: AccessibilityEvent, b: FinderButton.Found) {
-        val about = finder.isAbout(event, b)
-        if (about == false) return
-        if (about == true && home.shows) return slipped()
+        if (home.shows && finder.isAbout(event, b)) return slipped()
         // It doesn't say, or the button isn't supposed to be there, and then a setting could be called the same.
         @Suppress("DEPRECATION") val tapped = AccessibilityEvent.obtain(event)
         work.postAtFrontOfQueue { // ahead of any look
@@ -386,12 +386,13 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
             l.sight == Sight.BUTTON && now < goneUntil -> look(100)
             l.sight == Sight.BUTTON -> if (!panelUp && !passing) layCover(l.button!!)
             l.sight == Sight.AWAY && now < backUntil -> look(100)
+            panelUp && overButton -> cover.rest()
             else -> cover.hide()
         }
         when (l.sight) {
             Sight.FINDER -> onFinder(now)
-            // Gone, unless it has yet to come up.
-            Sight.BUTTON, Sight.HOME -> if (sent > 0 || now - tappedAt > 1_000) behind = false
+            // Gone, unless it has yet to come up. This phone may have been busy for a while since that look.
+            Sight.BUTTON, Sight.HOME -> if (l.at - tappedAt > 1_000 || sent > 0 && l.at - sentAt > 200) behind = false
             Sight.AWAY -> {}
         }
         if (before.sight == Sight.FINDER && l.sight != Sight.FINDER) finderWanted = false

@@ -291,6 +291,7 @@ def set_up():
     sh(f'cmd notification allow_listener {PKG}/{JAVA}.notify.NotificationListener')
     sh(f'pm grant {PKG} android.permission.READ_CONTACTS')
     sh('setprop log.tag.QL DEBUG')
+    sh('settings put global hide_error_dialogs 1')  # a busy emulator likes to say that something isn't responding
     sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.WALLPAPER')
     # A person and two notifications to find.
     sh('content insert --uri content://com.android.contacts/raw_contacts --bind account_name:n: --bind account_type:n:')

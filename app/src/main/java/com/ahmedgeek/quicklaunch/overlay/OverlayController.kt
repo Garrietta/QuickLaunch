@@ -162,6 +162,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         }
         val waited = object : Runnable {
             private var due = 0L
+            private var again = false
 
             fun startIn(ms: Long) {
                 due = SystemClock.uptimeMillis() + ms
@@ -170,9 +171,11 @@ class OverlayController(private val app: QuickLaunchApp) {
 
             override fun run() {
                 if (decided || root !== newRoot) return
-                if (SystemClock.uptimeMillis() - due > 150) {
-                    // This thread was held up (a slow first start): news of the focus may be next in the queue.
-                    startIn(300)
+                val late = SystemClock.uptimeMillis() - due > 150
+                if (late || !again) {
+                    // This thread may have been held up, by a slow first start for instance: then news of the focus is next.
+                    again = true
+                    startIn(if (late) 300 else 100)
                     return
                 }
                 decided = true

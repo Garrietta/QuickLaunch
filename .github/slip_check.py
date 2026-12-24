@@ -7,6 +7,7 @@ from homescreen import *
 
 BAR, PILL, MIC = (200, 800), (495, 800), (527, 800)
 notes = {}
+pictured = set()
 
 set_up()
 # A quarter of the pixels: that makes an emulator about as quick as a phone.
@@ -42,6 +43,12 @@ def ready(s, cover_on=True):
         expect(f'{s}: the button is covered to begin with', covered(), finder_log())
 
 
+def short(seen):
+    """What the logs say, in milliseconds from the first line, without the contents of the panel."""
+    keep = [(t, w) for t, w in seen if not re.match(r'frame:|slide:|rows for|composed|revalidate| ', w)]
+    return ' / '.join(f'{t - seen[0][0]} {w}' for t, w in keep)[:1500]
+
+
 def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
     """Looks at what has come of it, 2.5 seconds later, and puts everything back for the next one."""
     time.sleep(2.5)
@@ -67,9 +74,13 @@ def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
         ok = True
     else:
         expect(f'{group}, {what}: Quick Launch is open and Finder is not', ok and (keys or not up), f'panel {up}, keyboard {keys}, Finders open {left}, slipped {slipped is not None}, {took} ms')
+    if not ok:
+        say('    in front:', sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"').strip()[:300])
+        if group not in pictured:
+            pictured.add(group)
+            shot(group.replace(', ', '-').replace(' ', '-'), 0, log=False)
     if not ok or not up:
-        t0 = seen[0][0] if seen else 0
-        say('    ' + ' / '.join(f'{x - t0} {w}' for x, w in seen if not w.startswith(('frame:', 'slide:')))[:1800])
+        say('    ' + short(seen))
     home()
     time.sleep(0.3)
     return ok
@@ -141,10 +152,11 @@ clear_log()
 fingers(tap_at(BAR), 900, 'key:4')
 time.sleep(2.5)
 expect('closed again soon after a slip: Home as it was', not panel_open() and 'FINDER CLOSED' in told(), f'{told()} {finder_log()}')
+before = short(moments())
 clear_log()
 fingers(tap_at((100, 375)))
 time.sleep(1)
-expect('and it reacts', told() == ['ICON App 0'], str(told()))
+expect('and it reacts', told() == ['ICON App 0'], f'{told()} after {before}')
 for g in notes:
     again(g)
 report(PKG, ONE_UI_HOME)

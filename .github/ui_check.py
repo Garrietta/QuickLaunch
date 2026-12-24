@@ -28,8 +28,10 @@ if not panel_open():
     say(app_log()[-6000:])
 expect('opening it again while open keeps it open', panel_open())
 expect('and the keyboard', keyboard_up())
-sh('input tap 112 1910')  # the keyboard's own hide button
-time.sleep(2)
+for x in (112, 228):  # the keyboard's own hide button: where it is depends on the Android version
+    if keyboard_up():
+        sh(f'input tap {x} 1910')
+        time.sleep(2)
 expect("the keyboard's hide button hides only the keyboard", panel_open() and not keyboard_up())
 for name, q, wait in (
     ('03-youtube', 'youtube', 4), ('04-muse', 'muse', 3), ('05-m', 'm', 3),
@@ -186,7 +188,12 @@ time.sleep(3)
 expect('reply sent from the notification', 'reply: yes please' in agent_log().lower(), agent_log().strip()[-200:])
 
 def assistant():
-    return ' | ' + ' / '.join(l[6:18] + ' ' + l.split(': ', 1)[1] for l in app_log().splitlines() if 'assistant' in l or 'overlay' in l)[-900:]
+    """What there is to say when it doesn't work."""
+    system = subprocess.run(['adb', 'logcat', '-d'], capture_output=True, text=True, errors='replace').stdout
+    return (' | ' + ' / '.join(l[6:18] + ' ' + l.split(': ', 1)[1] for l in app_log().splitlines() if 'assistant' in l or 'overlay' in l)[-700:]
+            + ' | allowed: ' + sh('settings get secure assist_screenshot_enabled') + ' ' + sh('settings get secure assist_structure_enabled')
+            + ' | ' + ' '.join(sh(f'appops get {PKG}').split())[:700]
+            + ' | ' + ' / '.join(l[6:260] for l in system.splitlines() if re.search(r'AssistData|VoiceInteraction|assist.*creenshot|requestAssist', l))[-1500:])
 
 
 # The full assistant: opens from the button, sees the screen, reads shortcuts.
@@ -349,7 +356,7 @@ for _ in range(3):  # the picture of the screen can take a busy emulator longer 
     s = seen()
     if 'This screen' in s:
         break
-expect('release build is a full assistant', 'This screen' in s, ' / '.join(sorted(s))[:400] + assistant() + sh('dumpsys voiceinteraction')[:1500])
+expect('release build is a full assistant', 'This screen' in s, ' / '.join(sorted(s))[:400] + assistant())
 tap('Muse', hold=True)
 time.sleep(1.5)
 shot('71-release-assistant', 0.5, log=False)
