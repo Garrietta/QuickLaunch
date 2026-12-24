@@ -89,7 +89,7 @@ for way, called in WAYS.items():
             time.sleep(5)
             key(4)
             time.sleep(1)
-        wrong, late = [], 0
+        wrong, late, steps = [], 0, []
         for i in range(6):
             clear_log()
             show()
@@ -105,13 +105,19 @@ for way, called in WAYS.items():
                 late += 1  # the emulator took longer than the app waits, and then the card may well move
             elif off > 40 or slides:
                 wrong.append(i + 1)
-            say(f'{name}, opening {i + 1}: {len(at)} frames, up to {off} px off, {len(slides)} steps of a slide {slides[:2]} {slides[-1:]}, keyboard {up}')
+            # How much of its unfolding one frame shows at most, however late that frame is. After half a second it hurries.
+            heights = [(ms, b - t) for ms, t, b in at]
+            whole = max(1, heights[-1][1] - heights[0][1]) if heights else 1
+            step = max((100 * (h2 - h1) // whole for (_, h1), (ms, h2) in zip(heights, heights[1:]) if ms - heights[0][0] < 550), default=0)
+            steps.append(step)
+            say(f'{name}, opening {i + 1}: {len(at)} frames, up to {off} px off, at most {step}% at once, {len(slides)} steps of a slide {slides[:2]} {slides[-1:]}, keyboard {up}')
             if off > 40:
                 say('   ', at)
             key(4)
             time.sleep(0.6 + 0.3 * (i % 3))
         expect(f'{name}: the card stays in its place while the keyboard comes up', not wrong and late < 4,
                (f'moving in openings {wrong} ' if wrong else '') + (f'{late} times the keyboard came too late to tell' if late else ''))
+        expect(f'{name}: it unfolds without a jump', max(steps) <= 30, f'{steps} %')
 
 for way in (0, 1):
     prefs(**BASE, **DONE, bar_bottom=True, test_ime=way)
