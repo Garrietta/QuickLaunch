@@ -2,70 +2,113 @@ package com.ahmedgeek.quicklaunch
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.os.SystemClock
 import android.os.UserHandle
 import android.util.Log
+import com.ahmedgeek.quicklaunch.actions.ActionRunner
+import com.ahmedgeek.quicklaunch.actions.Assistants
+import com.ahmedgeek.quicklaunch.actions.ContactsIndex
+import com.ahmedgeek.quicklaunch.actions.DeviceActions
+import com.ahmedgeek.quicklaunch.assist.ScreenContext
 import com.ahmedgeek.quicklaunch.clipboard.ClipboardLinkSource
 import com.ahmedgeek.quicklaunch.index.AppIndex
 import com.ahmedgeek.quicklaunch.launch.AppLauncher
+import com.ahmedgeek.quicklaunch.launch.HomeShortcuts
+import com.ahmedgeek.quicklaunch.launch.Shortcuts
+import com.ahmedgeek.quicklaunch.notify.NotificationStore
 import com.ahmedgeek.quicklaunch.overlay.OverlayController
+import com.ahmedgeek.quicklaunch.results.Composer
+import com.ahmedgeek.quicklaunch.search.PickStore
+import com.ahmedgeek.quicklaunch.settings.Prefs
 import com.ahmedgeek.quicklaunch.ui.IconLoader
+import com.ahmedgeek.quicklaunch.ui.KeyboardUtil
+import com.ahmedgeek.quicklaunch.web.Browser
+import com.ahmedgeek.quicklaunch.web.Rates
+import com.ahmedgeek.quicklaunch.web.SearchHistory
+import com.ahmedgeek.quicklaunch.web.SuggestClient
+import com.ahmedgeek.quicklaunch.web.Trends
 
+/**
+ * Everything that outlives a showing of the panel, which is rebuilt every time it opens: the app index,
+ * caches, stores and the parts that talk to the system.
+ */
 class QuickLaunchApp : Application() {
-
+    lateinit var prefs: Prefs
+        private set
     lateinit var index: AppIndex
+        private set
+    lateinit var shortcuts: Shortcuts
         private set
     lateinit var icons: IconLoader
         private set
     lateinit var launcher: AppLauncher
-    lateinit var homeShortcuts: com.ahmedgeek.quicklaunch.launch.HomeShortcuts
+        private set
+    lateinit var homeShortcuts: HomeShortcuts
         private set
     lateinit var overlay: OverlayController
         private set
-    /** App-scoped so its per-clip cache outlives the panel, which the overlay rebuilds on every show. */
     lateinit var clipboardLinks: ClipboardLinkSource
         private set
+    lateinit var history: SearchHistory
+        private set
+    lateinit var picks: PickStore
+        private set
+    lateinit var suggest: SuggestClient
+        private set
+    lateinit var trends: Trends
+        private set
+    lateinit var rates: Rates
+        private set
+    lateinit var notifications: NotificationStore
+        private set
+    lateinit var contacts: ContactsIndex
+        private set
+    lateinit var assistants: Assistants
+        private set
+    lateinit var runner: ActionRunner
+        private set
+    lateinit var device: DeviceActions
+        private set
+    lateinit var screen: ScreenContext
+        private set
+    lateinit var composer: Composer
+        private set
 
-    lateinit var prefs: com.ahmedgeek.quicklaunch.settings.Prefs
-        private set
-    lateinit var history: com.ahmedgeek.quicklaunch.web.SearchHistory
-        private set
-    lateinit var suggest: com.ahmedgeek.quicklaunch.web.SuggestClient
-        private set
-    lateinit var notifications: com.ahmedgeek.quicklaunch.notify.NotificationStore
-        private set
-    lateinit var contacts: com.ahmedgeek.quicklaunch.actions.ContactsIndex
-        private set
-    lateinit var assistants: com.ahmedgeek.quicklaunch.actions.Assistants
-        private set
-    lateinit var runner: com.ahmedgeek.quicklaunch.actions.ActionRunner
-        private set
-    lateinit var composer: com.ahmedgeek.quicklaunch.results.Composer
-        private set
+    /** Main thread: something the open panel shows has changed. Null while no panel is open. */
+    var refresh: (() -> Unit)? = null
 
     override fun onCreate() {
         val t0 = SystemClock.elapsedRealtimeNanos()
         super.onCreate()
+        prefs = Prefs(this)
         index = AppIndex(this)
-        icons = IconLoader(this, index)
+        shortcuts = Shortcuts(this, index)
+        icons = IconLoader(this, index, shortcuts)
         launcher = AppLauncher(this, index)
-        homeShortcuts = com.ahmedgeek.quicklaunch.launch.HomeShortcuts(this, index)
+        homeShortcuts = HomeShortcuts(this, index)
         overlay = OverlayController(this)
         clipboardLinks = ClipboardLinkSource(this)
-        prefs = com.ahmedgeek.quicklaunch.settings.Prefs(this)
-        history = com.ahmedgeek.quicklaunch.web.SearchHistory(filesDir)
-        suggest = com.ahmedgeek.quicklaunch.web.SuggestClient(prefs)
-        notifications = com.ahmedgeek.quicklaunch.notify.NotificationStore(this)
-        contacts = com.ahmedgeek.quicklaunch.actions.ContactsIndex(this)
-        assistants = com.ahmedgeek.quicklaunch.actions.Assistants(this, index, prefs)
-        runner = com.ahmedgeek.quicklaunch.actions.ActionRunner(this, prefs)
-        composer = com.ahmedgeek.quicklaunch.results.Composer(this)
+        history = SearchHistory(filesDir)
+        picks = PickStore(filesDir)
+        suggest = SuggestClient(prefs)
+        trends = Trends(cacheDir, prefs)
+        rates = Rates(cacheDir)
+        notifications = NotificationStore(this)
+        contacts = ContactsIndex(this)
+        assistants = Assistants(this, index, prefs)
+        runner = ActionRunner(this, prefs)
+        device = DeviceActions(this)
+        screen = ScreenContext(this)
+        composer = Composer(this)
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) KeyboardUtil.touchOnly = prefs.sp.getBoolean("test_touch", false)
 
-        // Cache load runs concurrently with LaunchActivity.onCreate; the activity waits a few ms at most.
+        // Runs while the panel is being built; it waits a few ms for the apps at most.
         Bg.bg.post {
             index.loadCache()
             history.load()
+            picks.load()
         }
 
         getSystemService(LauncherApps::class.java).registerCallback(packageCallback, Bg.bg)
@@ -90,9 +133,13 @@ class QuickLaunchApp : Application() {
 
         private fun changed(packageName: String) {
             icons.invalidatePackage(packageName)
-            com.ahmedgeek.quicklaunch.web.Browser.invalidate()
-            Bg.main.post { runner.forgetPackage(packageName) }
+            Browser.invalidate()
+            Bg.main.post {
+                runner.forgetPackage(packageName)
+                shortcuts.expire()
+            }
             index.revalidate(force = true)
+            Bg.main.post { assistants.refresh(force = true) { refresh?.invoke() } }
         }
     }
 

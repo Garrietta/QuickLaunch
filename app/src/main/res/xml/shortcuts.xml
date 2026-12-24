@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long press on Quick Launch's own icon. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_ask"
+        android:shortcutId="ask"
+        android:shortcutLongLabel="@string/shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_ask">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="quicklaunch://ask" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_message"
+        android:shortcutId="message"
+        android:shortcutLongLabel="@string/shortcut_message"
+        android:shortcutShortLabel="@string/shortcut_message">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="quicklaunch://action/message" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/shortcut_settings"
+        android:shortcutId="settings"
+        android:shortcutLongLabel="@string/shortcut_settings"
+        android:shortcutShortLabel="@string/shortcut_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="quicklaunch://settings" />
+    </shortcut>
+</shortcuts>

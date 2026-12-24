@@ -167,7 +167,38 @@ class ActionRunner(context: Context, private val prefs: Prefs) {
 
     fun forgetPackage(pkg: String) {
         searchable.remove(pkg)
+        lensLooked = false
     }
+
+    private var lensLooked = false
+    private var lensActivity: android.content.ComponentName? = null
+
+    /** Google Lens's "share a picture to me" screen, inside the Google app. */
+    fun lens(): android.content.ComponentName? {
+        if (!lensLooked) {
+            lensLooked = true
+            lensActivity = try {
+                pm.queryIntentActivities(Intent(Intent.ACTION_SEND).setType("image/jpeg").setPackage(GOOGLE_APP), 0)
+                    .mapNotNull { it.activityInfo }
+                    .firstOrNull { it.exported && it.name.contains("lens", ignoreCase = true) }
+                    ?.let { android.content.ComponentName(it.packageName, it.name) }
+            } catch (e: RuntimeException) {
+                null
+            }
+        }
+        return lensActivity
+    }
+
+    /** Hand a picture to one particular activity. */
+    fun sharePicture(uri: Uri, to: android.content.ComponentName): Boolean {
+        val i = Intent(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, uri).setComponent(to)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = ClipData.newRawUri(null, uri)
+        return start(i)
+    }
+
+    /** The system asks before anything is removed. */
+    fun uninstall(pkg: String): Boolean = start(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
 
     fun openSetting(e: SettingsCatalog.Entry): Boolean {
         val i = Intent(e.action)
@@ -182,7 +213,9 @@ class ActionRunner(context: Context, private val prefs: Prefs) {
     fun copy(text: String) {
         val cm = app.getSystemService(ClipboardManager::class.java) ?: return
         try {
-            cm.setPrimaryClip(ClipData.newPlainText("Result", text))
+            cm.setPrimaryClip(ClipData.newPlainText("Quick Launch", text))
+            // Newer versions show their own confirmation.
+            if (android.os.Build.VERSION.SDK_INT < 33) toast("Copied")
         } catch (e: RuntimeException) {
             Log.w(TAG, "clipboard write failed", e)
         }
@@ -211,6 +244,8 @@ class ActionRunner(context: Context, private val prefs: Prefs) {
 
     private fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
 
+    fun said(message: String) = toast(message)
+
     fun formatTime(t: java.time.LocalTime): String {
         val is24 = android.text.format.DateFormat.is24HourFormat(app)
         val f = java.time.format.DateTimeFormatter.ofPattern(if (is24) "H:mm" else "h:mm a")
@@ -221,6 +256,7 @@ class ActionRunner(context: Context, private val prefs: Prefs) {
         private const val TAG = "QL"
         const val GOOGLE_MESSAGES = "com.google.android.apps.messaging"
         const val MAPS = "com.google.android.apps.maps"
+        const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
         val NOTE_APPS = listOf("com.google.android.keep", "com.samsung.android.app.notes")
     }
 }

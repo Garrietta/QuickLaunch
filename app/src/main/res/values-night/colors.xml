@@ -1,25 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Dark palette. Light lives in values/colors.xml; both follow the system setting. -->
 <resources>
-    <color name="card">#F51E1E20</color>
-    <color name="card_border">#24FFFFFF</color>
-    <color name="card_highlight">#14FFFFFF</color>
-    <color name="divider">#14FFFFFF</color>
-    <color name="footer">#0AFFFFFF</color>
-    <color name="text_primary">#F2F2F7</color>
-    <color name="text_secondary">#9A9AA0</color>
-    <color name="text_hint">#6E6E73</color>
+    <color name="text_primary">#FAFFFFFF</color>
+    <color name="text_secondary">#B8FFFFFF</color>
+    <color name="text_hint">#8FFFFFFF</color>
     <color name="text_highlight">#33FFFFFF</color>
-    <color name="row_selected">#14FFFFFF</color>
-    <color name="row_pressed">#1FFFFFFF</color>
-    <color name="keycap">#14FFFFFF</color>
-    <color name="keycap_border">#1FFFFFFF</color>
-    <color name="icon_placeholder">#2C2C2E</color>
-    <color name="cursor">#F2F2F7</color>
-    <!-- Card fill when One UI's blur draws the surface: none, the preset supplies the tint. -->
-    <color name="card_blur_fill">#00000000</color>
-    <color name="chip">#1FFFFFFF</color>
+    <color name="row_selected">#1FFFFFFF</color>
+    <color name="row_pressed">#2EFFFFFF</color>
+    <color name="tile">#21FFFFFF</color>
+    <color name="chip">#24FFFFFF</color>
+    <color name="chip_border">#14FFFFFF</color>
+    <color name="divider">#1FFFFFFF</color>
+    <color name="glass_rim_top">#5CFFFFFF</color>
+    <color name="glass_rim_bottom">#1FFFFFFF</color>
+    <color name="menu_surface">#FF2A2B2F</color>
+    <color name="menu_rim_top">#40FFFFFF</color>
+    <color name="menu_rim_bottom">#1AFFFFFF</color>
+    <color name="icon_placeholder">#1AB0B0B5</color>
+    <color name="cursor">#8AB4FF</color>
     <color name="settings_bg">#000000</color>
     <color name="settings_card">#1C1C1E</color>
-    <color name="accent">#5E9BFF</color>
+    <color name="accent">#7FB0FF</color>
+    <color name="accent_text">#0B1B33</color>
+    <color name="accent_soft">#267FB0FF</color>
+    <color name="good">#81C995</color>
+    <color name="danger">#F28B82</color>
 </resources>

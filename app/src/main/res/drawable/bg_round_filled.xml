@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round icon button with a resting fill: call, message, reply on a row. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="oval"><solid android:color="@color/row_pressed" /></shape>
+    </item>
+    <item>
+        <shape android:shape="oval"><solid android:color="@color/chip" /></shape>
+    </item>
+</selector>

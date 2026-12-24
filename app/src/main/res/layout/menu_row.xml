@@ -1,35 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Context menu for a result row, shown on long press. Lives inside the panel's own window (never a
-  PopupWindow: that would take window focus from the overlay, which reads focus loss as "dismiss").
-  Title, then one menu_item per action (added by RowMenu); items reuse the row highlight.
+  Long-press menu. Lives inside the panel's own window (never a PopupWindow: that would take window focus
+  from the overlay, which reads focus loss as "dismiss"). RowMenu fills it in: what was pressed, then the
+  app's own shortcuts or the row's actions, then a strip of icon buttons. Scrolls when space is short.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="wrap_content"
+<com.ahmedgeek.quicklaunch.ui.ResultsScroll xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/menu_width"
     android:layout_height="wrap_content"
-    android:minWidth="@dimen/menu_min_width"
     android:background="@drawable/bg_menu"
     android:clipToOutline="true"
     android:elevation="@dimen/menu_elevation"
-    android:orientation="vertical"
-    android:paddingStart="6dp"
-    android:paddingEnd="6dp"
-    android:paddingTop="6dp"
-    android:paddingBottom="6dp">
+    android:scrollbars="none">
 
-    <TextView
-        android:id="@+id/menu_title"
+    <LinearLayout
+        android:id="@+id/menu_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:maxWidth="320dp"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:orientation="vertical"
         android:paddingTop="6dp"
-        android:paddingBottom="8dp"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.02" />
-</LinearLayout>
+        android:paddingBottom="6dp">
+
+        <LinearLayout
+            android:id="@+id/menu_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="44dp"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="6dp">
+
+            <ImageView
+                android:id="@+id/menu_icon"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_marginEnd="12dp"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/menu_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</com.ahmedgeek.quicklaunch.ui.ResultsScroll>

@@ -23,12 +23,18 @@ class KeyboardShortcutService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         serviceInfo = (serviceInfo ?: AccessibilityServiceInfo()).apply {
             eventTypes = 0
             flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
             notificationTimeout = 0
         }
         if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "shortcut service connected")
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -68,6 +74,11 @@ class KeyboardShortcutService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
+        /** The running service, when the user has turned it on. */
+        @Volatile
+        var instance: KeyboardShortcutService? = null
+            private set
+
         fun isEnabled(context: Context): Boolean {
             val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
                 ?: return false

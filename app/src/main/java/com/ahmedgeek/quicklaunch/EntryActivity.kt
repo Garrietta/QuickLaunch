@@ -21,6 +21,13 @@ class EntryActivity : Activity() {
         super.onCreate(savedInstanceState)
         if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "entry.onCreate ${intent?.action}")
         val app = QuickLaunchApp.get(this)
+        if (intent?.data?.scheme == "quicklaunch" && intent?.data?.host == "settings") {
+            app.overlay.hide() // or they would open underneath it
+            startActivity(Intent(this, com.ahmedgeek.quicklaunch.settings.SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
+        app.screen.clear() // whatever the assistant saw last belongs to another time
         val query = queryFrom(intent)
         if (app.overlay.canShow()) {
             app.overlay.show(query) { shown -> if (!shown) openActivityHost(app, query) }

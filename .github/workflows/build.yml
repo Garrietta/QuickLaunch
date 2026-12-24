@@ -67,6 +67,20 @@ jobs:
           name: QuickLaunch-apk
           path: QuickLaunch.apk
 
+      # With another key the update wouldn't install over what's on the phone, so that must never be published
+      # by accident. Only main counts: GitHub keeps caches per branch, so another branch may have a key of its own.
+      # To change keys on purpose, delete the "latest" release first.
+      - name: Check the key against the published version
+        if: github.ref == 'refs/heads/main'
+        run: |
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          cert() { "$SIGNER" verify --print-certs "$1" | grep -m1 -o 'SHA-256 digest: .*'; }
+          echo "This build: $(cert QuickLaunch.apk)"
+          if curl -fsSL -o published.apk "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/QuickLaunch.apk"; then
+            echo "Published:  $(cert published.apk)"
+            [ "$(cert published.apk)" = "$(cert QuickLaunch.apk)" ] || { echo "::error::Signed with a different key than the published version."; exit 1; }
+          fi
+
       # Every push to main replaces the "latest" release, so the phone can always grab
       # github.com/<owner>/QuickLaunch/releases/latest/download/QuickLaunch.apk
       - name: Publish latest release
@@ -74,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="2.0.${GITHUB_RUN_NUMBER}"
+          VERSION="2.1.${GITHUB_RUN_NUMBER}"
           NOTES="Build ${VERSION} from ${GITHUB_SHA::7}: $(git log -1 --pretty=%s)"
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
           gh release create latest QuickLaunch.apk --title "Quick Launch ${VERSION}" --notes "$NOTES" --latest

@@ -1,29 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="card_radius">20dp</dimen>
-    <!-- card_radius minus the 1dp border inset; keeps the inner highlight concentric. -->
-    <dimen name="card_radius_inner">19dp</dimen>
-    <dimen name="card_margin_h">16dp</dimen>
-    <dimen name="card_max_width">560dp</dimen>
-    <dimen name="card_top_offset">48dp</dimen>
+    <!-- Same corner as One UI 9's Home screen widgets. -->
+    <dimen name="card_radius">28dp</dimen>
+    <dimen name="card_margin_h">14dp</dimen>
+    <dimen name="card_max_width">620dp</dimen>
     <!-- Gap between the status bar and the card. -->
-    <dimen name="card_top_gap">8dp</dimen>
+    <dimen name="card_top_gap">6dp</dimen>
+    <!-- Gap between the card and the keyboard (or the bottom of the screen). -->
+    <dimen name="card_bottom_gap">10dp</dimen>
     <dimen name="card_elevation">20dp</dimen>
-    <!-- Inset of the results body from the card edge; rows are highlighted inside it. -->
+    <!-- Inset of the results from the card edge; rows are highlighted inside it. -->
     <dimen name="card_padding">8dp</dimen>
-    <dimen name="input_height">64dp</dimen>
-    <dimen name="row_height">56dp</dimen>
+    <dimen name="input_height">56dp</dimen>
+    <!-- Row heights: the best match, ordinary rows, and one-line rows (searches, suggestions). -->
+    <dimen name="row_top_height">62dp</dimen>
+    <dimen name="row_height">54dp</dimen>
+    <dimen name="row_compact_height">44dp</dimen>
+    <dimen name="row_answer_height">68dp</dimen>
+    <dimen name="row_radius">16dp</dimen>
     <dimen name="section_header_height">30dp</dimen>
-    <!-- section_separator.xml: 1dp line plus 6dp margins above and below. -->
-    <dimen name="section_separator_height">13dp</dimen>
-    <dimen name="row_radius">10dp</dimen>
-    <dimen name="icon_size">40dp</dimen>
-    <dimen name="blur_radius">24dp</dimen>
-    <!-- Row context menu (long press). -->
-    <dimen name="menu_radius">14dp</dimen>
-    <dimen name="menu_radius_inner">13dp</dimen>
-    <dimen name="menu_min_width">220dp</dimen>
-    <dimen name="menu_item_height">44dp</dimen>
+    <dimen name="group_gap">5dp</dimen>
+    <!-- Icons are drawn once at this size and scaled down for smaller rows. -->
+    <dimen name="icon_size">48dp</dimen>
+    <dimen name="icon_row">38dp</dimen>
+    <dimen name="icon_compact">22dp</dimen>
+    <dimen name="chip_height">36dp</dimen>
+    <dimen name="chip_strip_height">44dp</dimen>
+    <dimen name="cell_min_width">70dp</dimen>
+    <!-- Long-press menu. -->
+    <dimen name="menu_radius">24dp</dimen>
+    <dimen name="menu_width">268dp</dimen>
+    <dimen name="menu_item_height">46dp</dimen>
     <!-- Above card_elevation: siblings draw and take touches in elevation order, not child order. -->
     <dimen name="menu_elevation">28dp</dimen>
     <dimen name="menu_gap">4dp</dimen>

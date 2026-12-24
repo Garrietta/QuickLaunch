@@ -1,26 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  A result row. ResultRow adjusts height, icon and text size to the kind of row (best match, ordinary,
+  one-line, answer); labels start at the same place in all of them.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="@dimen/row_height"
+    android:layout_marginStart="@dimen/card_padding"
+    android:layout_marginEnd="@dimen/card_padding"
     android:background="@drawable/bg_row"
     android:clickable="true"
     android:focusable="false"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="12dp"
-    android:paddingEnd="4dp">
+    android:paddingStart="10dp"
+    android:paddingEnd="6dp">
 
     <ImageView
         android:id="@+id/icon"
-        android:layout_width="@dimen/icon_size"
-        android:layout_height="@dimen/icon_size"
+        android:layout_width="@dimen/icon_row"
+        android:layout_height="@dimen/icon_row"
         android:contentDescription="@null"
-        android:scaleType="centerInside" />
+        android:scaleType="fitCenter" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="13dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -29,6 +35,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/text_primary"
             android:textSize="16sp" />
@@ -37,11 +44,12 @@
             android:id="@+id/subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/text_secondary"
-            android:textSize="12.5sp"
+            android:textSize="13sp"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -49,44 +57,37 @@
         android:id="@+id/badge"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="8dp"
         android:maxLines="1"
-        android:textColor="@color/text_secondary"
+        android:textColor="@color/text_hint"
         android:textSize="12sp"
         android:visibility="gone" />
 
-    <!-- Keycap chip, shown on the selected row only. -->
+    <!-- Up to two buttons: message and call on a person, reply on a notification, edit on a suggestion. -->
     <ImageView
-        android:id="@+id/enter"
-        android:layout_width="wrap_content"
-        android:layout_height="22dp"
-        android:minWidth="26dp"
-        android:background="@drawable/bg_keycap"
-        android:contentDescription="@null"
-        android:paddingStart="5dp"
-        android:paddingEnd="5dp"
-        android:paddingTop="3dp"
-        android:paddingBottom="3dp"
-        android:src="@drawable/ic_return"
-        android:tint="@color/text_secondary"
-        android:visibility="invisible" />
-
-    <!--
-      Trailing button. Pin toggle on the selected app row; "fill the search box" arrow on suggestion and
-      history rows. Always laid out at 48dp so targets never move; rows without one set alpha 0 and
-      non-clickable so taps there act on the row.
-    -->
-    <ImageView
-        android:id="@+id/pin"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginStart="2dp"
-        android:background="@drawable/bg_dismiss"
+        android:id="@+id/button_one"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:layout_marginStart="6dp"
         android:clickable="true"
         android:focusable="false"
-        android:contentDescription="@string/pin"
-        android:padding="12dp"
-        android:src="@drawable/ic_pin_outline"
-        android:tint="@color/text_secondary" />
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:tint="@color/text_primary"
+        android:tintMode="src_in"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/button_two"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:layout_marginStart="6dp"
+        android:clickable="true"
+        android:focusable="false"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:tint="@color/text_primary"
+        android:tintMode="src_in"
+        android:visibility="gone" />
 </LinearLayout>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The widget's own background. One UI Home looks for exactly this: a root view called
+  @android:id/background whose background color is partly see-through. It then blurs the wallpaper behind
+  the widget and lets this color tint it.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_glass" />
+    <corners android:radius="28dp" />
+</shape>

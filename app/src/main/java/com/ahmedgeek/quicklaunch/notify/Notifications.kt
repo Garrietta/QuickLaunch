@@ -3,6 +3,7 @@ package com.ahmedgeek.quicklaunch.notify
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -16,6 +17,9 @@ import com.ahmedgeek.quicklaunch.Bg
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.search.Match
 
+/** A button on a notification. [inputs] is set when it takes typed text: that is how replying works. */
+class NotifAction(val title: String, val intent: PendingIntent, val inputs: Array<RemoteInput>?)
+
 /** One notification, flattened to what search needs. Removed ones are kept for a while too. */
 class NotifRecord(
     val key: String,
@@ -25,7 +29,14 @@ class NotifRecord(
     val time: Long,
     val contentIntent: PendingIntent?,
     val autoCancel: Boolean,
+    actions: List<NotifAction> = emptyList(),
 ) {
+    /** Its text-reply action, if it has one. */
+    val reply: NotifAction? = actions.firstOrNull { a -> a.inputs?.any { it.allowFreeFormInput } == true }
+
+    /** Its other buttons: Mark as read, Archive and so on. */
+    val buttons: List<NotifAction> = actions.filter { it.inputs.isNullOrEmpty() }.take(3)
+
     @Volatile
     var removed = false
     val match = Match.Target("$title $text")
@@ -129,10 +140,40 @@ class NotificationStore(private val app: Context) {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim()?.replace('\n', ' ').orEmpty()
         if (title.isEmpty() && text.isEmpty()) return null
         val time = if (n.`when` > 0) n.`when` else sbn.postTime
+        val actions = n.actions.orEmpty().mapNotNull { a ->
+            val label = a.title?.toString()?.trim()
+            val intent = a.actionIntent
+            if (label.isNullOrEmpty() || intent == null) null else NotifAction(label, intent, a.remoteInputs)
+        }
         return NotifRecord(
             sbn.key, sbn.packageName, title, text.take(300), time, n.contentIntent,
-            (n.flags and Notification.FLAG_AUTO_CANCEL) != 0,
+            (n.flags and Notification.FLAG_AUTO_CANCEL) != 0, actions,
         )
+    }
+
+    /** Send [text] as the answer, straight from the notification: the app itself never opens. */
+    fun reply(r: NotifRecord, text: String): Boolean {
+        val a = r.reply ?: return false
+        val inputs = a.inputs ?: return false
+        if (text.isBlank()) return false
+        val results = Bundle()
+        for (i in inputs) if (i.allowFreeFormInput) results.putCharSequence(i.resultKey, text)
+        val fill = Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        RemoteInput.addResultsToIntent(inputs, fill, results)
+        return send(a.intent, fill)
+    }
+
+    fun press(a: NotifAction): Boolean = send(a.intent, null)
+
+    private fun send(intent: PendingIntent, fill: Intent?): Boolean = try {
+        intent.send(app, 0, fill, null, null, null, backgroundStartOptions())
+        true
+    } catch (e: PendingIntent.CanceledException) {
+        Log.i(TAG, "notification action is gone")
+        false
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "notification action failed", e)
+        false
     }
 
     /**

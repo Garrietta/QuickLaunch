@@ -10,9 +10,12 @@ import android.view.WindowInsetsAnimationController
 import android.view.inputmethod.InputMethodManager
 
 object KeyboardUtil {
+    /** Debug builds: an emulator always claims to have a keyboard. */
+    var touchOnly = false
+
     /** True when a physical keyboard is attached and usable, so the IME should stay out of the way. */
     fun hasHardwareKeyboard(config: Configuration): Boolean =
-        config.keyboard != Configuration.KEYBOARD_NOKEYS &&
+        !touchOnly && config.keyboard != Configuration.KEYBOARD_NOKEYS &&
             config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
 
     fun hideIme(view: View) {

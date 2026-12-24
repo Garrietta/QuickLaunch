@@ -25,10 +25,10 @@ object Frecency {
     const val MAX_BOOST = 300
     const val PRUNE_BELOW = 0.05f
 
-    fun decay(score: Float, lastTs: Long, now: Long): Float {
+    fun decay(score: Float, lastTs: Long, now: Long, halfLifeMs: Double = HALF_LIFE_MS): Float {
         val age = (now - lastTs).coerceAtLeast(0L)
         if (age == 0L) return score
-        return (score * 2.0.pow(-age / HALF_LIFE_MS)).toFloat()
+        return (score * 2.0.pow(-age / halfLifeMs)).toFloat()
     }
 
     /** 0..300; one launch ~42, five ~108, twenty ~183. */

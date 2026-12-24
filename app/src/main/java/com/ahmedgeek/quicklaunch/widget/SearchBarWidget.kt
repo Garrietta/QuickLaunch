@@ -14,9 +14,9 @@ import com.ahmedgeek.quicklaunch.R
  * A Home screen search bar that opens Quick Launch: put it where One UI's Finder bar was.
  * The sparkle on the right opens straight into "Ask …" for the AI assistants.
  *
- * Built the way One UI 9 Home turns a widget into glass: one solid rounded shape behind the content,
- * tinted from the wallpaper palette; Home adds its blur and translucency. Colors are resources with
- * light and dark variants, so the launcher switches them itself.
+ * Made to get One UI Home's own glass: its description says widgetStyle="colorful", and its root view is
+ * called @android:id/background and has a see-through color, which Home then draws over a blur of the
+ * wallpaper. Colors are resources with light and dark variants, so the launcher switches them itself.
  */
 class SearchBarWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -29,7 +29,7 @@ class SearchBarWidget : AppWidgetProvider() {
 
     private fun views(context: Context): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_search_bar)
-        views.setOnClickPendingIntent(R.id.widget_bar, open(context, 0, null))
+        views.setOnClickPendingIntent(android.R.id.background, open(context, 0, null))
         views.setOnClickPendingIntent(R.id.widget_ai, open(context, 1, "ask "))
         return views
     }

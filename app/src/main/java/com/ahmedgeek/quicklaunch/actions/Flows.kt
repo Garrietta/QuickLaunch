@@ -1,13 +1,14 @@
 package com.ahmedgeek.quicklaunch.actions
 
 import com.ahmedgeek.quicklaunch.R
+import com.ahmedgeek.quicklaunch.notify.NotifRecord
 
 /** One input the user types (or picks) during an action, e.g. "To" then "Message". */
 class Step(val kind: StepKind, val hint: String)
 
 enum class StepKind { CONTACT_PHONE, CONTACT_EMAIL, TEXT, SUBJECT, PROMPT, EVENT, TIMER, ALARM, PLACE, APP_QUERY }
 
-enum class FlowType { MESSAGE, CALL, EMAIL, EVENT, TIMER, ALARM, NOTE, NAVIGATE, ASK, APP_SEARCH, SEND_TO_APP }
+enum class FlowType { MESSAGE, CALL, EMAIL, EVENT, TIMER, ALARM, NOTE, NAVIGATE, ASK, APP_SEARCH, SEND_TO_APP, REPLY }
 
 /** A typed action: shows as a chip in the search bar while its steps are filled in. */
 class FlowSpec(
@@ -20,10 +21,17 @@ class FlowSpec(
     /** For SEND_TO_APP: the app receiving the text, and its label. */
     val packageName: String? = null,
     val appLabel: String? = null,
+    /** For REPLY: the notification being answered. */
+    val record: NotifRecord? = null,
+    /** For ASK: send a picture of the screen along with the prompt. */
+    val withScreen: Boolean = false,
 ) {
-    /** Package whose icon the chip and rows show, when the action belongs to one app. */
-    val iconPackage: String? get() = assistant?.packageName ?: appSearch?.packageName ?: packageName
+    /** Package whose icon the chip shows, when the action belongs to one app. */
+    val iconPackage: String? get() = assistant?.packageName ?: appSearch?.packageName ?: packageName ?: record?.packageName
 }
+
+/** Steps where whole sentences are written: these wrap over several lines and get the keyboard's autocorrect. */
+val StepKind.isWriting: Boolean get() = this == StepKind.TEXT || this == StepKind.PROMPT
 
 /** Mutable progress through a [FlowSpec]. */
 class FlowState(val spec: FlowSpec) {
@@ -74,8 +82,13 @@ object Flows {
 
     fun navigate() = FlowSpec(FlowType.NAVIGATE, "Directions", R.drawable.ic_navigate, listOf(Step(StepKind.PLACE, "Where to?")))
 
-    fun ask(a: Assistant) = FlowSpec(
-        FlowType.ASK, "Ask ${a.label}", R.drawable.ic_sparkle, listOf(Step(StepKind.PROMPT, "Message ${a.label}")), assistant = a,
+    fun ask(a: Assistant, withScreen: Boolean = false) = FlowSpec(
+        FlowType.ASK, if (withScreen) "Ask ${a.label} about the screen" else "Ask ${a.label}", R.drawable.ic_sparkle,
+        listOf(Step(StepKind.PROMPT, if (withScreen) "What about it?" else "Message ${a.label}")), assistant = a, withScreen = withScreen,
+    )
+
+    fun reply(r: NotifRecord) = FlowSpec(
+        FlowType.REPLY, "Reply to ${r.title.ifEmpty { "this" }}", R.drawable.ic_reply, listOf(Step(StepKind.TEXT, "Your reply")), record = r,
     )
 
     fun appSearch(s: AppSearch) = FlowSpec(

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The send button in the search bar; faded until there is something to send. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape android:shape="oval"><solid android:color="@color/chip" /></shape>
+    </item>
+    <item>
+        <ripple android:color="@color/row_pressed">
+            <item><shape android:shape="oval"><solid android:color="@color/accent" /></shape></item>
+        </ripple>
+    </item>
+</selector>

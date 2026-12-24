@@ -19,7 +19,8 @@ import android.view.accessibility.AccessibilityNodeInfo
  * so this is done the way an accessibility tool would, with narrow rules:
  *
  *  - It is idle until armed. Idle, it subscribes to no events and is told about no app.
- *  - Armed, it watches only the one app the text was handed to, for at most [ARMED_MS].
+ *  - Armed, it watches only the one app the text was handed to, for at most [ARMED_MS] (longer when a
+ *    picture goes along, since apps wait for it to upload before Send works).
  *  - It presses only a button labelled Send/Submit, and only when that app's message box holds
  *    exactly the text Quick Launch handed over, so it never sends anything you didn't type.
  */
@@ -57,10 +58,11 @@ class AutoSendService : AccessibilityService() {
     }
 
     /** Main thread. Watch [packageName] until its message box holds [text], then press Send. */
-    fun arm(packageName: String, text: String) {
+    fun arm(packageName: String, text: String, withPicture: Boolean) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        pending = Pending(packageName, clean, SystemClock.uptimeMillis() + ARMED_MS)
+        val patience = if (withPicture) ARMED_WITH_PICTURE_MS else ARMED_MS
+        pending = Pending(packageName, clean, SystemClock.uptimeMillis() + patience)
         serviceInfo = (serviceInfo ?: AccessibilityServiceInfo()).apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             packageNames = arrayOf(packageName)
@@ -69,7 +71,7 @@ class AutoSendService : AccessibilityService() {
                 AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
         handler.removeCallbacks(expire)
-        handler.postDelayed(expire, ARMED_MS)
+        handler.postDelayed(expire, patience)
         handler.postDelayed(attempt, 900)
     }
 
@@ -167,6 +169,7 @@ class AutoSendService : AccessibilityService() {
     companion object {
         private const val TAG = "QL"
         private const val ARMED_MS = 12_000L
+        private const val ARMED_WITH_PICTURE_MS = 30_000L
         private val SEND = Regex("""(^|[^a-z])(send|submit)([^a-z]|$)|send_?button|send_message|btn_?send""")
         private val EXCLUDE = Regex("""feedback|voice|audio|record|gif|sticker|emoji|photo|image|camera|file|attach|location|schedule|later|money|payment""")
 
@@ -186,9 +189,9 @@ class AutoSendService : AccessibilityService() {
         }
 
         /** Arms the service if it is running; returns whether it will try. */
-        fun armIfOn(packageName: String, text: String): Boolean {
+        fun armIfOn(packageName: String, text: String, withPicture: Boolean = false): Boolean {
             val s = instance ?: return false
-            s.arm(packageName, text)
+            s.arm(packageName, text, withPicture)
             return true
         }
     }

@@ -1,11 +1,13 @@
 package com.ahmedgeek.quicklaunch.index
 
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import java.util.TimeZone
 import kotlin.math.min
 import kotlin.math.pow
 
@@ -22,6 +24,8 @@ object UsageSource {
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val HALF_LIFE_DAYS = 4.0
     private const val CAP_MINUTES = 90f
+    private const val EVENT_DAYS = 10
+    private const val RESUMED = 1 // UsageEvents.Event.ACTIVITY_RESUMED, called MOVE_TO_FOREGROUND before Android 10
 
     fun isGranted(context: Context): Boolean {
         val ops = context.getSystemService(AppOpsManager::class.java) ?: return false
@@ -66,5 +70,44 @@ object UsageSource {
         val out = HashMap<String, Float>(raw.size)
         for ((pkg, v) in raw) out[pkg] = (v / max).coerceIn(0f, 1f)
         return out
+    }
+
+    /**
+     * Background thread. How often each package is opened in each hour of the day, over the last ten days with
+     * recent days counting more: 24 bytes per package, 255 for the busiest hour of the busiest app. Moving
+     * between screens of one app is not opening it again. Only [packages] count: the home screen would beat
+     * them all. Empty if not permitted, null if it couldn't be read.
+     */
+    fun byHour(context: Context, packages: Set<String>): Map<String, ByteArray>? {
+        if (!isGranted(context)) return emptyMap()
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return null
+        val now = System.currentTimeMillis()
+        val raw = HashMap<String, FloatArray>(64)
+        try {
+            val events = usm.queryEvents(now - EVENT_DAYS * DAY_MS, now) ?: return null
+            val e = UsageEvents.Event()
+            val offset = TimeZone.getDefault().getOffset(now)
+            var last: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                if (e.eventType != RESUMED) continue
+                val pkg = e.packageName ?: continue
+                if (pkg == last) continue
+                last = pkg
+                if (pkg !in packages) continue
+                val hour = (((e.timeStamp + offset) / (60L * 60 * 1000)) % 24).toInt()
+                val age = (now - e.timeStamp).coerceAtLeast(0L) / DAY_MS.toDouble()
+                raw.getOrPut(pkg) { FloatArray(24) }[hour] += 2.0.pow(-age / HALF_LIFE_DAYS).toFloat()
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "usage events query failed", e)
+            return null
+        }
+        // An hour with a few opens says something about its neighbours too.
+        val smooth = raw.mapValues { (_, h) -> FloatArray(24) { i -> h[i] * 0.6f + (h[(i + 23) % 24] + h[(i + 1) % 24]) * 0.2f } }
+        val max = smooth.values.maxOfOrNull { it.max() } ?: return emptyMap()
+        if (max <= 0f) return emptyMap()
+        // Square root: a chat app opened fifty times an hour shouldn't make everything else vanish.
+        return smooth.mapValues { (_, h) -> ByteArray(24) { i -> (255 * kotlin.math.sqrt(h[i] / max)).toInt().coerceIn(0, 255).toByte() } }
     }
 }

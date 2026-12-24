@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:enabled="true" android:icon="@android:drawable/ic_menu_add" android:shortcutId="new" android:shortcutShortLabel="@string/new_chat">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="ql.testagent.ChatActivity" android:targetPackage="ql.testagent" />
+    </shortcut>
+    <shortcut android:enabled="true" android:icon="@android:drawable/ic_menu_recent_history" android:shortcutId="history" android:shortcutShortLabel="@string/history">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="ql.testagent.ChatActivity" android:targetPackage="ql.testagent" />
+    </shortcut>
+</shortcuts>

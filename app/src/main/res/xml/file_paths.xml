@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only thing ever shared from here: the picture of the screen handed to an AI app. -->
+<paths>
+    <cache-path name="screen" path="screen/" />
+</paths>

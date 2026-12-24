@@ -7,16 +7,19 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
+import com.ahmedgeek.quicklaunch.LaunchActivity
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
 import com.ahmedgeek.quicklaunch.ui.KeyboardUtil
 import com.ahmedgeek.quicklaunch.ui.LauncherPanel
+import com.ahmedgeek.quicklaunch.ui.OneUiBlur
 import java.util.function.Consumer
 
 /**
@@ -32,9 +35,8 @@ class OverlayController(private val app: QuickLaunchApp) {
     private var root: OverlayRootView? = null
     private var panel: LauncherPanel? = null
     private var blurListener: Consumer<Boolean>? = null
-    /** Samsung's blur is drawing the background (One UI has no cross-window blur). */
-    private var oneUiBlur = false
-    private var crossWindowBlur = false
+    /** How dark the screen behind is, as the panel wants it. */
+    private var dim = 0.3f
 
     val isShowing: Boolean get() = root != null
 
@@ -59,6 +61,8 @@ class OverlayController(private val app: QuickLaunchApp) {
         if (existing != null) {
             if (existing.alpha == 0f) setPassThrough(false) // recover from an interrupted drag
             panel?.onShown(initialQuery)
+            // Whatever asked for it took the keyboard away for a moment.
+            panel?.input?.let { if (!KeyboardUtil.hasHardwareKeyboard(app.resources.configuration)) KeyboardUtil.showImeInstantly(it) }
             onOutcome(true)
             return
         }
@@ -70,16 +74,13 @@ class OverlayController(private val app: QuickLaunchApp) {
             override fun dismiss() = hide()
             override fun onDragStarted() = setPassThrough(true)
             override fun onDragCancelled() = setPassThrough(false)
-            override fun onOneUiBlur(applied: Boolean) {
-                oneUiBlur = applied
-                applyDim(crossWindowBlur)
-            }
+            override fun setDim(amount: Float) = applyDim(amount)
         }
         val newPanel = LauncherPanel(app, newRoot, host)
         newRoot.onKey = { newPanel.handleKey(it) }
         newRoot.onFocusLost = { if (newRoot.alpha > 0f) hide() }
 
-        val lp = buildLayoutParams()
+        val lp = buildLayoutParams(newPanel)
         val debug = Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)
         if (debug) {
             Log.d(QuickLaunchApp.TAG, "overlay addView")
@@ -108,20 +109,35 @@ class OverlayController(private val app: QuickLaunchApp) {
             newPanel.onWindowFocusGained() // clipboard becomes readable only now
             if (!decided) {
                 decided = true
+                LaunchActivity.closeIfOpen()
                 onOutcome(true)
+            }
+        }
+        val waited = object : Runnable {
+            private var due = 0L
+
+            fun startIn(ms: Long) {
+                due = SystemClock.uptimeMillis() + ms
+                newRoot.postDelayed(this, ms)
+            }
+
+            override fun run() {
+                if (decided || root !== newRoot) return
+                if (SystemClock.uptimeMillis() - due > 150) {
+                    // This thread was held up (a slow first start): news of the focus may be next in the queue.
+                    startIn(300)
+                    return
+                }
+                decided = true
+                Log.i(QuickLaunchApp.TAG, "overlay never focused: hidden by the foreground app, falling back")
+                hide()
+                onOutcome(false)
             }
         }
         newRoot.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 newRoot.viewTreeObserver.removeOnPreDrawListener(this)
-                newRoot.postDelayed({
-                    if (!decided && root === newRoot) {
-                        decided = true
-                        Log.i(QuickLaunchApp.TAG, "overlay never focused: hidden by the foreground app, falling back")
-                        hide()
-                        onOutcome(false)
-                    }
-                }, FOCUS_TIMEOUT_MS)
+                waited.startIn(FOCUS_TIMEOUT_MS)
                 return true
             }
         })
@@ -134,7 +150,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         newPanel.onShown(initialQuery)
         if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) {
             newRoot.post {
-                Log.d(QuickLaunchApp.TAG, "overlay first frame ${android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms after process start")
+                Log.d(QuickLaunchApp.TAG, "overlay first frame ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms after process start")
             }
         }
 
@@ -172,7 +188,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         }
     }
 
-    private fun buildLayoutParams(): WindowManager.LayoutParams {
+    private fun buildLayoutParams(panel: LauncherPanel): WindowManager.LayoutParams {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -196,16 +212,24 @@ class OverlayController(private val app: QuickLaunchApp) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             lp.fitInsetsTypes = 0
         }
+        // One UI has its own blur, which the panel sets up itself; elsewhere Android's goes behind the window.
         var blur = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !OneUiBlur.usable(app)) {
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            lp.blurBehindRadius = app.resources.getDimensionPixelSize(R.dimen.blur_radius)
+            lp.blurBehindRadius = panel.systemBlurRadius
             blur = wm.isCrossWindowBlurEnabled
-            val listener = Consumer<Boolean> { enabled -> applyDim(enabled) }
+            var known = blur
+            val listener = Consumer<Boolean> { enabled ->
+                if (enabled != known) {
+                    known = enabled
+                    this.panel?.applyGlass(enabled)
+                }
+            }
             blurListener = listener
             wm.addCrossWindowBlurEnabledListener(listener)
         }
-        lp.dimAmount = dimFor(blur)
+        panel.applyGlass(blur)
+        lp.dimAmount = dim
         return lp
     }
 
@@ -226,21 +250,16 @@ class OverlayController(private val app: QuickLaunchApp) {
         if (!enabled) panel?.input?.requestFocus()
     }
 
-    private companion object {
-        const val FOCUS_TIMEOUT_MS = 900L
-    }
-
-    private fun dimFor(blurEnabled: Boolean) = when {
-        oneUiBlur -> 0f
-        blurEnabled -> 0.15f
-        else -> 0.45f
-    }
-
-    private fun applyDim(blurEnabled: Boolean) {
-        crossWindowBlur = blurEnabled
+    private fun applyDim(amount: Float) {
+        if (dim == amount) return
+        dim = amount
         val r = root ?: return
         val lp = r.layoutParams as? WindowManager.LayoutParams ?: return
-        lp.dimAmount = dimFor(blurEnabled)
+        lp.dimAmount = amount
         wm.updateViewLayout(r, lp)
+    }
+
+    private companion object {
+        const val FOCUS_TIMEOUT_MS = 900L
     }
 }

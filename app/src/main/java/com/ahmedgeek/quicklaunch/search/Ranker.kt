@@ -7,14 +7,15 @@ import com.ahmedgeek.quicklaunch.index.AppEntry
  * fixed array. ~250 entries rank in well under a millisecond, so it runs on the main thread per keystroke.
  */
 object Ranker {
-    const val MAX_RESULTS = 8
+    const val MAX_RESULTS = 24
 
     private const val TIER_EXACT = 6000
     private const val TIER_PREFIX = 5000
     private const val TIER_WORD_PREFIX = 4000
     private const val TIER_INITIALS = 3000
     private const val TIER_SUBSTRING = 2000
-    private const val TIER_FUZZY = 1000
+    private const val TIER_TYPO = 1500
+    private const val TIER_FUZZY = 500
 
     /**
      * Empty query: pinned apps lead in their pinned order, far above any popularity score.
@@ -22,6 +23,7 @@ object Ranker {
      * ([Frecency.MAX_BOOST]) and never enough to cross into the next tier.
      */
     private const val PINNED_EMPTY_BASE = 1 shl 30
+    private const val FAVORITE_BASE = 10_000
     const val PIN_BOOST = 120
 
     /**
@@ -31,12 +33,20 @@ object Ranker {
      */
     const val STRONG = 2600
 
+    /** At or above this (and below [STRONG]) the name contains the query or is one typo away from it. */
+    const val LIKELY = 1290
+
     /**
      * @param query already normalized via [TextNormalizer.normalizeQuery]
      * @param out cleared and filled with at most [MAX_RESULTS] entries, best first
      * @param scores when given (size >= [MAX_RESULTS]), receives the score of each entry in [out]
+     * @param favorite key of the app usually picked for this query: it goes first if it matches at all
+     * @param minuteOfDay local time, for an empty query: apps used around this time of day move up
      */
-    fun rank(entries: List<AppEntry>, query: String, now: Long, out: MutableList<AppEntry>, scores: IntArray? = null) {
+    fun rank(
+        entries: List<AppEntry>, query: String, now: Long, out: MutableList<AppEntry>, scores: IntArray? = null, favorite: String? = null,
+        minuteOfDay: Int = -1,
+    ) {
         out.clear()
         val topScore = IntArray(MAX_RESULTS)
         val top = arrayOfNulls<AppEntry>(MAX_RESULTS)
@@ -45,8 +55,9 @@ object Ranker {
         val empty = query.isEmpty()
         for (i in entries.indices) {
             val e = entries[i]
-            val score = if (empty) emptyScore(e, now) else score(e, query, now)
+            var score = if (empty) emptyScore(e, now, minuteOfDay) else score(e, query, now)
             if (score == NO_MATCH) continue
+            if (!empty && favorite != null && e.key == favorite) score = maxOf(score, 0) + FAVORITE_BASE
 
             // Insert into the sorted top array (descending), breaking ties deterministically.
             var pos = size
@@ -86,11 +97,14 @@ object Ranker {
         return own + USAGE_WEIGHT * e.usage
     }
 
-    private fun emptyScore(e: AppEntry, now: Long): Int {
+    private fun emptyScore(e: AppEntry, now: Long, minuteOfDay: Int): Int {
         if (e.pinOrder >= 0) return PINNED_EMPTY_BASE - e.pinOrder
         // Scale so used apps sort first; alphabetical among the never-used.
-        return (popularity(e, now) * 1000f).toInt()
+        return ((popularity(e, now) + HOUR_WEIGHT * e.usageAt(minuteOfDay)) * 1000f).toInt()
     }
+
+    /** What the app most used around this hour gains over its everyday rank. */
+    private const val HOUR_WEIGHT = 2f
 
     /**
      * Returns [NO_MATCH] or a score where the tier dominates and within-tier terms never exceed 999
@@ -115,6 +129,9 @@ object Ranker {
 
         // A space in the query separates words; letting fuzzy match it anywhere made "my o" find "My Tello".
         if (q.length >= 2 && q.indexOf(' ') < 0) {
+            if (q.length >= Typo.MIN_LENGTH && (Typo.matches(label, q) || e.words.any { Typo.matches(it, q) })) {
+                return TIER_TYPO + boost - lengthPenalty
+            }
             val fuzzy = subsequence(label, q)
             if (fuzzy != NO_MATCH) {
                 val first = fuzzy ushr 16

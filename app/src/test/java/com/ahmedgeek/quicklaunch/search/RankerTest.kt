@@ -107,7 +107,7 @@ class RankerTest {
     }
 
     @Test fun capsAtMax() {
-        val many = (1..20).map { app("App %02d".format(it)) }.toTypedArray()
+        val many = (1..40).map { app("App %02d".format(it)) }.toTypedArray()
         assertEquals(Ranker.MAX_RESULTS, rank("app", *many).size)
     }
 
@@ -173,5 +173,42 @@ class RankerTest {
 
     @Test fun camelCaseWordsStillMatchMultiToken() {
         assertEquals("WhatsApp", rank("whats app", app("WhatsApp"), app("Maps")).first())
+    }
+
+    @Test fun typosStillFindTheApp() {
+        assertEquals("Spotify", rank("spotfy", *catalog).first())
+        assertEquals("YouTube", rank("yuotube", *catalog).first())
+        val scores = IntArray(Ranker.MAX_RESULTS)
+        val out = ArrayList<AppEntry>()
+        Ranker.rank(catalog.toList(), "calender", now, out, scores)
+        assertTrue(out.isEmpty())
+        Ranker.rank(listOf(app("Calendar", launches = 50)), "calender", now, out, scores)
+        assertTrue(scores[0] in Ranker.LIKELY until Ranker.STRONG) // offered, never the top hit
+    }
+
+    @Test fun usualChoiceGoesFirst() {
+        // Component names are empty shells in unit tests, so tell the entries apart by user.
+        val messages = AppEntry(7, ComponentName("pkg.messages", "Main"), "Messages", false, false)
+        val list = listOf(app("Maps", launches = 40), messages, app("Meet", launches = 10))
+        val out = ArrayList<AppEntry>()
+        Ranker.rank(list, "m", now, out)
+        assertEquals("Maps", out.first().label)
+        Ranker.rank(list, "m", now, out, favorite = messages.key)
+        assertEquals("Messages", out.first().label)
+        Ranker.rank(list, "map", now, out, favorite = messages.key)
+        assertEquals("Maps", out.first().label) // no longer matches, so it isn't forced in
+    }
+
+    @Test fun timeOfDayMovesAppsUp() {
+        val news = app("News").also { it.usage = 0.5f; it.hours = ByteArray(24).also { h -> h[7] = 255.toByte() } }
+        val music = app("Music").also { it.usage = 0.6f }
+        val out = ArrayList<AppEntry>()
+        Ranker.rank(listOf(music, news), "", now, out, minuteOfDay = 7 * 60 + 30)
+        assertEquals("News", out.first().label)
+        Ranker.rank(listOf(music, news), "", now, out, minuteOfDay = 15 * 60)
+        assertEquals("Music", out.first().label)
+        assertEquals(1f, news.usageAt(7 * 60 + 30), 0.01f)
+        assertEquals(0.5f, news.usageAt(7 * 60), 0.01f) // easing in from the hour before
+        assertEquals(0f, news.usageAt(20 * 60), 0.01f)
     }
 }

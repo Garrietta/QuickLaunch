@@ -62,6 +62,12 @@ object Sites {
         return if (s.startsWith("www.")) s.substring(4) else s
     }
 
+    /** The name in the address: "https://en.wikipedia.org/x" -> "wikipedia". */
+    fun name(url: String): String {
+        val labels = host(url).split('.')
+        return if (labels.size < 2) labels[0] else labels[labels.size - 2]
+    }
+
     /** What a website row shows: host plus path, no scheme, no "www.", no bare trailing slash. */
     fun display(url: String): String {
         var s = url

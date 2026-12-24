@@ -3,64 +3,72 @@
 How it works, why it is built the way it is, and how to build it. For the short version see the
 [README](../README.md).
 
-## What it does
+## What happens on a keystroke
 
-- Searches installed apps (personal and work profile) as you type. Ranking: exact > prefix >
-  word prefix > initials (`mbs` → Meta Business Suite, `yt` → YouTube) > substring > fuzzy,
-  with a boost for apps you launch often (7-day half-life).
-  A trailing space marks a complete word (`my ` finds My Tello, not MyDyson), and a query with a
-  space never matches fuzzily.
-- **Most used apps before you type.** With *Usage access* granted (tap the ★ row once, or
-  Settings → Apps → Special access → Usage access), the empty list is ordered by device-wide usage
-  over the last 14 days, blended with your Quick Launch history. Your own launches win after a few
-  uses; without the permission the list falls back to Quick Launch history, then alphabetical.
-- **Clipboard link.** If the clipboard holds a URL when the card opens, an "Open link" row sits
-  above the app results while the query is empty; Enter opens it with `ACTION_VIEW`. The row
-  carries the icon of the app that will handle the link (resolved off-main via the `<queries>`
-  entry for BROWSABLE http/https), or a link glyph when no default handler is set. Android 10+
-  releases the clipboard only to the focused window, so the read happens on window focus, and it is
-  done at most once per clip (keyed by the clip timestamp) to keep the Android 12+ "pasted from your
-  clipboard" toast to one per copy. Sensitive clips and clips the system has classified as URL-free
-  are skipped from the description alone, without reading the content.
-- Enter launches the top or arrow-selected result. Up/Down (also Tab, Ctrl+N/P, Ctrl+J/K) move
-  the selection. Ctrl+1..9 launch that row directly. Esc, Back, tapping outside, Home or Recents close it.
-- **Pins.** The highlighted row carries a 48dp pin button at its trailing edge (outline when the
-  app can be pinned, filled when it is pinned); Ctrl+D toggles the same row. On touch, type until
-  the app is the top row, then tap the pin. Pinned apps form their own "Pinned" section at the top
-  of the empty-query list, in the order they were pinned, with a hairline before the suggestions;
-  the section exists only while something is pinned. While typing there is one ranked list and a
-  pin is only a within-tier nudge (`Ranker.PIN_BOOST`), smaller than a heavily used app's frecency
-  boost, so match quality still decides. The order is a list of entry keys in `pins.bin`;
-  `PinStore.attach` writes each entry's position onto `AppEntry.pinOrder` after every load or
-  revalidation so ranking reads a field, never a map. The button is laid out on every row and only
-  its alpha and clickability change, so rows never relayout and taps on idle rows launch as usual.
-  The header and hairline are plain children of the results view, re-inserted at a new child index
-  only when the pinned boundary moves. The footer (physical keyboards only) shows Enter, Ctrl+D and
-  Esc keycaps; the Ctrl+D hint hides itself when the row would not fit, using the widths of the laid
-  out hints rather than re-measuring them.
-- **Long-press a result** for a small menu with *App info* (the system screen, via
-  `LauncherApps.startAppDetailsActivity`) and *Add to Home screen*. The menu is drawn inside the
-  panel's own window (`RowMenu`): a PopupWindow would take window focus, and the overlay reads focus
-  loss as "dismiss". A transparent catcher under the menu makes the first tap anywhere else close only
-  the menu. Add to Home screen pins a shortcut published by Quick Launch whose intent is the app's own
-  launcher activity (`HomeShortcuts`); only the default home app may pin another app's shortcuts. The
-  icon is passed as the full 108dp adaptive layer so the home app masks it like the real one. Personal
-  profile only, since the pinned shortcut runs in our user.
-- **Long-press a result and drag it** to open it in split screen next to the app you came from.
-  The long press opens the menu at once and keeps the row armed; move past the touch slop while still
-  holding and the menu closes and the row starts a system drag instead (`ResultsView`), the way a home
-  screen icon works. This uses the same system drag protocol a launcher uses, so Android shows
-  its own drop zones. Personal profile apps only, Android 12+, and it needs instant mode: in the
-  fallback activity the system pairs the drop with our own window, so the app simply opens full screen.
-- Translucent floating card that follows the system light/dark setting, with blur behind (Android 12+). Full width on phones; on tablets, foldables
-  and landscape it is a centered 560dp palette.
-- No settings, no network, no analytics.
+Everything is in memory and on the main thread: `Ranker` scores the apps, `Composer` decides what to show
+and in which order, `ResultsView` binds it to pooled views. Suggestions, contacts, notifications and shortcuts
+arrive later and run the same path again. Three rules keep that calm: the card holds its height for a moment
+after a keystroke, the list never moves while a finger is on it, and the scroll position stays put.
+
+- **Ranking apps:** exact > prefix > word prefix > initials (`mbs` → Meta Business Suite, `yt` → YouTube) >
+  middle of a word > one typo > scattered letters, with a boost for apps you open often (7-day half-life) and
+  for pins. A trailing space marks a complete word (`my ` finds My Tello, not MyDyson). One typo away from an
+  app's whole name counts as that name when nothing matches better.
+- **Learned picks** (`PickStore`): what was chosen for exactly these letters, decaying over a month. After two
+  recent choices it goes first, app or not. Choosing something else counts against it.
+- **One clear app** gets the full treatment: its actions and shortcuts as chips, its latest notification, its
+  website. While several still fit ("m"), they share a line of icons.
+- **Before you type:** pins, then apps by device-wide usage over the last 14 days (needs *Usage access*)
+  blended with your Quick Launch history and with which hours of the day each app gets opened in; actions by how
+  often you use them; recent searches; trends. New usage counts from the next opening, never while you look.
+- **Clipboard link.** Offered while nothing is typed. Android 10+ releases the clipboard only to the focused
+  window, so the read happens on window focus, at most once per clip (keyed by its timestamp) to keep Android's
+  "pasted from your clipboard" toast to one per copy. Sensitive clips are skipped unread.
+
+**Suggestions** (`SuggestClient`): Google is asked twice at once. `client=chrome-omni` knows websites and
+calculator answers, `client=gws-wiz` (what google.com's own box uses) has the better list, with names,
+descriptions and pictures. Whichever arrives first is shown. Connections are kept open and warmed up when
+the panel opens, so a keystroke costs a round trip rather than a TLS handshake.
+
+**Long press** opens a menu drawn inside the panel's own window (`RowMenu`): a PopupWindow would take window
+focus, and the overlay reads focus loss as "dismiss". What is behind it is blurred with a RenderEffect. Moving on
+from the long press starts the same system drag a launcher uses, so Android shows its split-screen drop zones.
+"To Home" pins a shortcut published by Quick Launch whose intent is the app's own launcher activity.
+
+**Back** is registered above the keyboard (`BackGesture`, `SearchInput` for Android 12 and older): one swipe closes
+the panel, keyboard and all. The keyboard's own hide button, and scrolling the results, only put the keyboard away.
+
+## The glass
+
+One UI has no use for Android's `FLAG_BLUR_BEHIND`; it has its own blur, `SemBlurInfo` on a view, reached by
+reflection (`OneUiBlur`). What to know about it:
+
+- Setting it installs a drawable as the view's **background**, replacing what was there. So `GlassCard` has a
+  view for the blur, one above it for the tinted shape and its rim, and the content on top.
+- It blurs what is behind the **window**. Nothing inside the panel can blur what the panel draws itself.
+- A blur without a color curve takes over the last one the compositor used, so a neutral one is always set.
+- Calls exist under different names in different versions (`hidden_setRadius`, `setRadius`); all are tried,
+  and settings › Look › *Blur details* shows which were found.
+- Two regions with different blurs next to each other look wrong, so when the whole screen is blurred the
+  card is only the tinted shape.
+
+The Home screen widget gets One UI Home's own glass, which needs three things: `widgetStyle="colorful"` and a
+`widgetSize` in the provider XML, and a root view called `@android:id/background` whose background color is
+partly see-through.
+
+## The digital assistant
+
+As the assistant app, Quick Launch is a `VoiceInteractionService` (Android 12+; before that, and if it was
+chosen under an older version, the button opens `EntryActivity` through `ACTION_ASSIST`). The system keeps that
+service bound, so there is no cold start. The session shows no UI of its own: it opens the overlay and waits up to
+2.5 s for the picture of the screen, which `ScreenContext` holds in memory until the panel closes. The role also
+allows `LauncherApps.getShortcuts`; without it, `Shortcuts` reads apps' fixed shortcuts from their manifests.
 
 ## Two ways it can appear
 
 | Mode | How | Appearance |
 |---|---|---|
-| **Instant** (recommended) | Grant **Display over other apps**. Tap the hint at the bottom of the card, or Settings → Apps → Quick Launch → Display over other apps. | Drawn as a system overlay window: shows on the next frame, no animation at all. |
+| **Instant** (recommended) | Grant **Display over other apps** (⚙ › Setup). | Drawn as a system overlay window: shows on the next frame, no animation at all. |
 | Fallback | Nothing to grant. | Android forces a ~330 ms fade on activities that open in their own task, and apps cannot override it. Everything else is identical. |
 
 Instant mode also falls back automatically over apps that hide non-system overlays (Settings,
@@ -69,9 +77,9 @@ it steps aside and the activity host opens instead.
 
 ## Ctrl+Space from any app (physical keyboards)
 
-Enable **Quick Launch keyboard shortcut** under Settings → Accessibility → Installed apps. The card
-offers a ⌨ row that first shows a disclosure of what the service does and does not see (Play's
-prominent-disclosure rule for the AccessibilityService API); *Continue* takes you to Settings.
+Enable **Quick Launch keyboard shortcut** under Settings → Accessibility → Installed apps. ⚙ › *Ctrl+Space*
+(also offered in the panel while a keyboard is attached) first shows what the service does and does not see;
+*Continue* takes you there.
 Ctrl+Space then opens Quick Launch from anywhere, and a second Ctrl+Space closes it.
 
 **If the switch is greyed out with "Restricted setting":** Android 13+ blocks accessibility services
@@ -114,7 +122,7 @@ A baseline profile is bundled and installed on first run; Android compiles it du
 background dexopt (usually overnight while charging). To get the fast cold start immediately:
 
 ```
-adb shell cmd package compile -m speed-profile -f com.ahmedgeek.quicklaunch
+adb shell cmd package compile -m speed-profile -f com.garrietta.quicklaunch
 ```
 
 ## Build
@@ -125,54 +133,54 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 Release builds are signed with the key in `keystore.properties` when present, otherwise debug-signed
-so the project builds on any machine. minSdk 26, targetSdk 35, Kotlin, Android Views only (no Compose, AppCompat,
+so the project builds on any machine. minSdk 26, targetSdk 36, Kotlin, Android Views only (no Compose, AppCompat,
 Material or RecyclerView: fewer classes to load on a cold start).
 
 ## Layout
 
 ```
-QuickLaunchApp        Application: singletons, cache warm-up, LauncherApps callback
-EntryActivity         launcher entry, never draws: shows the overlay or the fallback activity
+QuickLaunchApp        Application: everything that outlives one showing of the panel
+EntryActivity         launcher entry, links, share, text selection; never draws, opens the panel
 LaunchActivity        fallback host for the panel (activity window)
 overlay/              OverlayController (TYPE_APPLICATION_OVERLAY window), OverlayRootView
-ui/LauncherPanel      the search UI shared by both hosts: input, ranking, keys, launch
-ui/ResultsView        8 pre-inflated rows plus one link slot, no adapter, no animations
-ui/IconLoader         icons rasterized off-main, memory + disk cache
-index/                AppIndex (enumerate, revalidate, snapshot), IndexStore (binary cache)
-search/               TextNormalizer, Ranker (tiered scorer), FrecencyStore, PinStore
-clipboard/            LinkDetector (pure URL check), ClipboardLinkSource (focus-gated read, per-clip cache)
-launch/AppLauncher    LauncherApps.startMainActivity, handles work profiles
+assist/               the digital assistant service and its session, ScreenContext
+
+ui/LauncherPanel      the panel: box, results, keys, opening things
+ui/PanelFrame         where the card sits: insets, keyboard, folding, columns
+ui/PanelGlass         what it looks like: GlassCard, OneUiBlur, darkness behind
+ui/FlowController     action mode ("Message · Mom"), step by step
+ui/ResultsView        rows, app grids and chip lines from pools; ResultRow, ResultsScroll
+ui/RowMenu(s)         the long-press menu and what it offers
+ui/IconLoader         app icons, site icons, photos, pictures: off the main thread, cached
+
+results/Composer      what to show and in which order; Commands (typed instructions), Rows (one result each)
+search/               TextNormalizer, Ranker, Typo, Match, FrecencyStore, PinStore, PickStore
+index/                AppIndex (enumerate, revalidate, snapshot), IndexStore, UsageSource
+actions/              CommandParser, Flows, TimeParser, Calc, Units, Currency, WorldClock, DeviceActions,
+                      ContactsIndex, Assistants (AI hand-off), AppSearch, SettingsCatalog, ActionRunner
+notify/               NotificationListener mirrors notifications into NotificationStore; replies
+web/                  SuggestClient, SuggestParser, Trends, Rates, SearchHistory, SearchEngine, Sites, Browser
+launch/               AppLauncher, Shortcuts, HomeShortcuts
+settings/             Prefs, SetupStep, SettingsActivity, SettingsViews, Updates
+shortcut/, widget/    auto-send and Ctrl+Space services, Quick Settings tile, Home screen search bar
 ```
 
-## Finder edition (this fork)
+Messages, prompts and other action text are never sent for suggestions (`Composer.suggestFor` is null then).
 
-```
-results/Composer      builds the sections: top hit + its notification/action/website, apps, actions,
-                      contacts, settings, notifications, web; action-mode steps
-results/Result        Result (row), IconSpec, Target (what a row does), Section
-actions/              CommandParser ("text mom hi"), Flows (step definitions), TimeParser, Calc,
-                      ContactsIndex, Assistants (AI handoff), AppSearch, SettingsCatalog, ActionRunner (intents)
-notify/               NotificationListener mirrors notifications into NotificationStore (in-process)
-web/                  SuggestClient (debounced, cached), SearchHistory (on-device TSV), SuggestParser,
-                      SearchEngine, Sites, Browser (forces the default browser)
-settings/             Prefs, SettingsActivity
-widget/, shortcut/    Home screen search bar widget, Quick Settings tile
-```
+## Checking it without a phone
 
-- The panel recomposes on every keystroke from in-memory sources; suggestions, contacts and
-  notifications arrive asynchronously and recompose with the selection held on the same row (by key).
-- Action mode: a chip in the bar shows the action ("Message · Mom"); Enter advances, Backspace on an
-  empty box goes back a step, the chip or Esc cancels.
-- Queries that are messages or AI prompts are never sent for suggestions (`Composer.privateQuery`).
-- Debug builds log the composed rows with `adb shell setprop log.tag.QL DEBUG`; the "UI check" workflow
-  uses that on an emulator.
+The *UI check* workflow installs a debug build on an emulator the size of a folded Fold 8 together with a small
+stand-in AI app (`.github/testagent`), runs `.github/ui_check.py`, and prints what the panel showed for each
+query, pass or fail for hand-offs, auto-send, replies, the assistant and Back, crashes, and the screenshots.
+`python3 .github/log_shots.py <job log> <directory>` turns those back into images. One UI's blur can't be
+checked this way; the emulator uses Android's own.
 
 ## Known limits
 
 - Opening Quick Launch over a video app that auto-enters picture-in-picture (YouTube) sends that
   app into PiP. Any activity launched into a new task pauses the foreground app with "user leaving"
-  semantics, which is the PiP trigger, and only the caller could suppress it. Deliberately left as
-  is; the fix would be an assistant-role or Quick Settings tile trigger, which never start an activity.
+  semantics, which is the PiP trigger, and only the caller could suppress it. Opening it as the digital
+  assistant or with Ctrl+Space never starts an activity and avoids this.
 
 - Background-activity-launch from an overlay relies on the "visible overlay window" exemption.
   Android logs it as allowed on API 36; if a future release removes it, the fallback activity

@@ -102,10 +102,11 @@ class AppIndex(context: Context) {
         revalidating = true
         try {
             Trace.beginSection("ql.revalidate")
+            val current = snapshot
             val fresh = enumerate()
-            applyUsage(fresh)
+            applyUsage(fresh, current)
             lastRevalidateMs = SystemClock.elapsedRealtime()
-            val changed = !sameAs(snapshot, fresh) || !sameUsage(snapshot, fresh)
+            val changed = !sameAs(current, fresh)
             if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "revalidate: ${fresh.size} entries, changed=$changed, listener=${listener != null}")
             if (changed) {
                 frecency.attach(fresh)
@@ -115,7 +116,17 @@ class AppIndex(context: Context) {
                 snapshot = fresh
                 IndexStore.write(indexFile, fresh)
                 notifyChanged()
+            } else if (!sameUsage(current, fresh)) {
+                // Same apps, newer habits: they count from the next time the panel opens. Reordering the icons
+                // under the user's finger now would only cause wrong taps, unless there was no order yet.
+                val first = current.none { it.usage > 0f }
+                val byKey = fresh.associateBy { it.key }
+                for (e in current) byKey[e.key]?.let { e.usage = it.usage }
+                IndexStore.write(indexFile, current)
+                if (first) notifyChanged()
             }
+            Bg.bg.removeCallbacks(readHours)
+            Bg.bg.postDelayed(readHours, HOURS_DELAY_MS)
         } catch (e: RuntimeException) {
             Log.w(TAG, "revalidate failed", e)
         } finally {
@@ -149,21 +160,32 @@ class AppIndex(context: Context) {
         return out
     }
 
-    /** Device-wide usage, one score per package shared by all of its launcher activities. */
-    private fun applyUsage(entries: List<AppEntry>) {
+    /** Device-wide usage, one score per package shared by all of its launcher activities. The hours are kept. */
+    private fun applyUsage(entries: List<AppEntry>, before: List<AppEntry>) {
+        val hours = before.associateBy({ it.key }, { it.hours })
         val usage = UsageSource.compute(appContext)
-        if (usage.isEmpty()) return
-        for (e in entries) e.usage = usage[e.component.packageName] ?: 0f
+        for (e in entries) {
+            e.usage = usage[e.component.packageName] ?: 0f
+            e.hours = hours[e.key]
+        }
+    }
+
+    private var hoursReadAt = 0L
+
+    /** Going through a week of app switches takes a moment, so it happens rarely and well after the panel opened. */
+    private val readHours = Runnable {
+        val now = SystemClock.elapsedRealtime()
+        if (hoursReadAt != 0L && now - hoursReadAt < HOURS_STALE_MS) return@Runnable
+        hoursReadAt = now
+        val current = snapshot
+        val hours = UsageSource.byHour(appContext, current.mapTo(HashSet()) { it.component.packageName }) ?: return@Runnable
+        for (e in current) e.hours = hours[e.component.packageName]
+        IndexStore.write(indexFile, current)
     }
 
     private fun sameUsage(a: List<AppEntry>, b: List<AppEntry>): Boolean {
-        val byKey = HashMap<String, Float>(a.size * 2)
-        for (e in a) byKey[e.key] = e.usage
-        for (e in b) {
-            val old = byKey[e.key] ?: return false
-            if (kotlin.math.abs(old - e.usage) > 0.02f) return false
-        }
-        return true
+        val byKey = a.associateBy { it.key }
+        return b.all { e -> byKey[e.key]?.let { Math.abs(it.usage - e.usage) <= 0.02f } == true }
     }
 
     fun usagePermitted(): Boolean = UsageSource.isGranted(appContext)
@@ -230,5 +252,7 @@ class AppIndex(context: Context) {
     companion object {
         private const val TAG = "QL"
         private const val STALE_MS = 5 * 60 * 1000L
+        private const val HOURS_STALE_MS = 3 * 60 * 60 * 1000L
+        private const val HOURS_DELAY_MS = 4_000L
     }
 }

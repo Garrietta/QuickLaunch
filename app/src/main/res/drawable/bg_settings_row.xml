@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pressed feedback for a settings row; the group card behind clips it. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/row_pressed">
+    <item android:id="@android:id/mask" android:drawable="@android:color/white" />
+</ripple>

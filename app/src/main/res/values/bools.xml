@@ -2,4 +2,6 @@
 <resources>
     <!-- Dark status/navigation bar icons over the light card; values-night flips it. -->
     <bool name="light_system_bars">true</bool>
+    <!-- The full assistant service needs Android 12; before that the assistant button opens the app itself. -->
+    <bool name="assist_service">false</bool>
 </resources>

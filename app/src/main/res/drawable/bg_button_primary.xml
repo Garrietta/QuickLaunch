@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Filled consent button on the disclosure card: inverted card colours, pill corners. -->
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/card_highlight">
+<!-- Filled button. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/row_pressed">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/text_primary" />
-            <corners android:radius="@dimen/row_radius" />
+            <solid android:color="@color/accent" />
+            <corners android:radius="22dp" />
         </shape>
     </item>
 </ripple>

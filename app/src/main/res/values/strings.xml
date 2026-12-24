@@ -2,12 +2,10 @@
 <resources>
     <string name="app_name">Quick Launch</string>
     <string name="search_hint">Search apps, web and actions</string>
-    <string name="no_results">No results</string>
     <string name="error_not_available">App not available</string>
     <string name="error_work_paused">Work profile is paused</string>
     <string name="error_no_browser">No app can open this link</string>
     <string name="error_nothing_opened">Couldn’t open that</string>
-    <string name="fill_query">Edit in search box</string>
     <string name="settings_title">Quick Launch settings</string>
     <string name="share_label">Search with Quick Launch</string>
     <string name="notification_listener_label">Quick Launch notification search</string>
@@ -18,45 +16,23 @@
     <string name="action_sms_sent">Message sent</string>
     <string name="autosend_label">Quick Launch auto-send</string>
     <string name="autosend_summary">Presses Send after Quick Launch hands your prompt or message to an app</string>
-    <string name="autosend_description">When you send a prompt to an AI app or a message through Google Messages from Quick Launch, this presses that app\'s Send button for you. It does nothing until then. After a hand-off it looks only at that one app, for up to 12 seconds, and presses Send only if the app\'s message box holds exactly the text you typed in Quick Launch. It reads nothing else and stores nothing.</string>
+    <string name="autosend_description">When you send a prompt to an AI app or a message through Google Messages from Quick Launch, this presses that app\'s Send button for you. It does nothing until then. After a hand-off it looks only at that one app, for up to 12 seconds (30 when a picture goes along), and presses Send only if the app\'s message box holds exactly the text you typed in Quick Launch. It reads nothing else and stores nothing.</string>
     <string name="action_timer_started">Timer started: %1$s</string>
     <string name="action_alarm_set">Alarm set for %1$s</string>
 
     <!-- Pinned apps: toggle on the highlighted row, section header on the empty-query list. -->
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
-    <string name="pinned_header">Pinned</string>
 
     <!-- Row context menu, shown on long press. -->
-    <string name="menu_app_info">App info</string>
-    <string name="menu_add_home">Add to Home screen</string>
+    <string name="menu_app_info">Info</string>
+    <string name="menu_add_home">To Home</string>
+    <string name="menu_uninstall">Uninstall</string>
     <string name="menu_add_home_failed">Couldn’t add to Home screen</string>
-
-    <!-- Clipboard link row: shown first when the clipboard holds a URL. -->
-    <string name="link_open">Open link</string>
     <string name="a11y_label">Quick Launch keyboard shortcut</string>
     <string name="a11y_summary">Ctrl+Space opens Quick Launch from anywhere</string>
     <string name="a11y_description">Lets Quick Launch open when you press Ctrl+Space on a physical keyboard, from any app. Quick Launch only listens for that key combination. It does not read screen content, observe your activity, or receive any other accessibility events.</string>
     <string name="shortcut_restricted_tip">Find “Quick Launch keyboard shortcut” under Installed apps. If the switch says “Restricted setting”: open Quick Launch’s App info › ⋮ › Allow restricted settings, then try again.</string>
-
-    <!-- Footer keycap hints (physical keyboard only). -->
-    <string name="key_open">Open</string>
-    <string name="key_close">Close</string>
-    <string name="key_esc">Esc</string>
-    <string name="key_ctrl_d">Ctrl+D</string>
-    <string name="key_pin">Pin</string>
-
-    <!-- Fallback activity: offer the overlay permission. -->
-    <string name="instant_mode_message">Opens faster in instant mode</string>
-    <string name="instant_mode_action">Turn on</string>
-
-    <!-- One-time setup section. -->
-    <string name="setup_header">Set up</string>
-    <string name="setup_dismiss">Dismiss</string>
-    <string name="setup_shortcut_title">Open with Ctrl+Space</string>
-    <string name="setup_shortcut_subtitle">Tap to enable the keyboard shortcut</string>
-    <string name="setup_usage_title">Rank by most used</string>
-    <string name="setup_usage_subtitle">Tap to allow usage access</string>
 
     <!-- Prominent disclosure for the AccessibilityService API, shown before the Settings hand-off. -->
     <string name="disclosure_title">Open with Ctrl+Space from any app</string>
@@ -65,4 +41,15 @@
     <string name="disclosure_next">Continue to enable “Quick Launch keyboard shortcut” under Settings › Accessibility › Installed apps.</string>
     <string name="disclosure_decline">Not now</string>
     <string name="disclosure_accept">Continue</string>
+    <!-- The search bar. -->
+    <string name="clear">Clear</string>
+    <string name="send">Send</string>
+    <string name="keys_hint">Enter opens · Tab next · Ctrl+D pins · Esc closes</string>
+
+    <!-- Long press on Quick Launch's own icon. -->
+    <string name="shortcut_ask">Ask an assistant</string>
+    <string name="shortcut_message">Send a message</string>
+    <string name="shortcut_settings">Settings</string>
+
+    <string name="assist_label">Quick Launch</string>
 </resources>

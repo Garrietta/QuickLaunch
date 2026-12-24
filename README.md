@@ -2,7 +2,7 @@
 
 # ⚡ Quick Launch — Finder edition
 
-**One search bar for apps, the web, notifications and actions. Apps always come first.**
+**One search box for apps, the web, notifications, people, actions and your AI assistants. Apps come first.**
 
 A fork of [AhmedTheGeek/QuickLaunch](https://github.com/AhmedTheGeek/QuickLaunch) that turns the
 Spotlight-style app launcher into a phone-wide search, built to replace Samsung's Finder.
@@ -15,104 +15,109 @@ Spotlight-style app launcher into a phone-wide search, built to replace Samsung'
 
 ## What it does
 
-Type **youtube** and you get, in order:
+**Before you type:** your pinned apps and the ones you use most, favoring those you open around this time
+of day; one-tap actions, your recent searches and what's trending. If you just copied a link, that comes first.
 
-1. **YouTube**, the app (the top hit, launched with Enter)
-2. its **newest notification**, or a **suggested action** ("Search YouTube…")
-3. **youtube.com**, opened in your default browser (not hijacked by the app)
+**Type `youtube`** and you get, in order:
 
-then other apps, actions, contacts, settings pages, matching notifications, and the web: a
-"Search Google" row, your **past searches**, **websites** and **live suggestions** that update as you type.
-Tap the ↖ arrow on a suggestion to put it in the search box and keep typing.
+1. **YouTube**, the app, with what you can do in it: *Search YouTube*, and its own shortcuts
+2. its **newest notification**, with a reply button when it's a message
+3. **youtube.com**, in your default browser
+4. other apps that match, then everything else
+
+**Type anything else** and Enter searches the web. Under it are your assistants (**Ask** Claude, ChatGPT,
+Gemini …), then your past searches, websites and live suggestions, with names and pictures for people,
+films and places. ↖ puts a suggestion in the box so you can keep typing.
+
+It forgives a typo (`calender` opens Calendar), and learns: what you pick a couple of times for the same
+letters goes first.
+
+### Answers
+
+`12*7`, `200 * 15%`, `5 miles in km`, `how many ml in a cup`, `72f`, `100 usd to eur`, `£50`,
+`time in tokyo`. Enter copies the result.
 
 ### Actions
 
-Type an action, pick it, and fill in its steps right in the bar (a chip shows where you are; Backspace on
-an empty box goes back a step, the chip's × cancels):
+Type an action, pick it, and fill in its steps. Backspace on an empty box goes back a step; the chip
+above the box cancels.
 
 | Type | What happens |
 |---|---|
-| `message` → contact → text | Google Messages opens on that conversation with your text typed in, one tap from sent (RCS works). Optional: send instantly as SMS. |
-| `text mom running late` | The same, in one line. |
-| `call sam` | Calls (or opens the dialer, if you don't grant call permission). |
-| `email jo` → subject → message | Opens a drafted email. |
-| `event lunch with Sam tomorrow 1pm for 90 min` | Calendar's new-event screen, filled in. |
-| `timer 10 min`, `alarm 6:30am` | Sets it in the Clock app without opening it. |
-| `note buy milk` | Saves to Google Keep (or Samsung Notes). |
-| `directions to costco` | Starts navigation in Google Maps. |
-| `youtube lofi`, `play store termux`, `maps pizza` | Searches inside that app. |
-| `12*7`, `200 * 15%` | Inline result; Enter copies it. |
-| `wifi`, `battery`, `developer options` | Opens that settings page. |
+| `text mom running late` | Google Messages opens on that chat with your text in it, or sends it for you |
+| `message` → person → text | The same, step by step |
+| `call sam`, `email jo` | Calls, or opens a drafted email |
+| `event lunch with Sam tomorrow 1pm for 90 min` | Calendar's new-event screen, filled in |
+| `timer 10 min`, `alarm 6:30am` | Set without opening the Clock app |
+| `note buy milk` | Saves to Google Keep or Samsung Notes |
+| `directions to costco` | Starts navigation in Google Maps |
+| `youtube lofi`, `play store termux` | Searches inside that app |
+| `flashlight`, `pause`, `next song`, `volume 40` | Does it on the spot |
+| `wifi`, `battery`, `developer options` | Opens that settings page |
+
+**Long-press** anything for more: an app's own shortcuts, pin, uninstall; reply to or act on a
+notification; copy or edit a search. Long-press an app and keep dragging to open it in split screen.
 
 ### AI assistants
 
-Type an assistant's name and your prompt: **`claude what's on my calendar today`**, `chatgpt …`,
-`gemini …`, or **`ask`** to pick one. Typing just `claude` offers **Ask Claude…** under the app. Enter hands
-the prompt to the app (shared text, or Claude Code's `claude://code/new?q=` link for **Claude Code**).
-
-**Send right away:** turn on *Quick Launch auto-send* (Settings › Send automatically). Android gives no
-app a way to press Send in another app's chat, so this small accessibility service does it: it stays idle
-until Quick Launch hands your text to an app, then watches only that app for up to 12 seconds and taps
-Send only if the message box holds exactly what you typed. It works the same for Google Messages, so
-`text mom running late` is sent as RCS without another tap.
-
-Your own agents count too: any app named **Muse** or **Droid** is treated as an assistant (change the
-names, or add any app that accepts shared text, in Settings). Prompts and messages are never sent to the
-search engine for suggestions.
+- **`claude what's on this week`** hands the prompt to that app. `ask` lists all of them, and any search
+  can go to one with a tap on its chip.
+- **Send right away:** turn on *Send prompts right away* in settings. Android lets no app press Send in
+  another app's chat, so a small accessibility service does it. It sleeps until Quick Launch hands text to an
+  app, watches only that app for a few seconds, and taps Send only if the box holds exactly what you typed.
+- **Ask about your screen:** with Quick Launch as your digital assistant, opening it with the side
+  button or corner swipe offers to send a picture of the screen to an assistant or to Google Lens.
+- Apps named **Muse** or **Droid** count as assistants too. Change the names, or add any app that takes
+  shared text, in settings.
 
 ## Make it your phone's search (Galaxy Z Fold 8 / One UI 9)
 
 One UI's Finder bar is built into the Home screen and can't be pointed at another app, so:
 
 1. **Home screen bar:** pinch the Home screen › Settings › *Show search on Home screen* › turn Finder off.
-   Then open Quick Launch's settings › *Search bar widget* › Add, and drop it above the dock where Finder was.
-2. **Side key and corner swipe:** Settings › Apps › Default apps › *Digital assistant app* › Quick Launch.
-   Holding the side button (set to Digital assistant) or swiping up from a bottom corner now opens it.
+   Then ⚙ › *Search bar on the Home screen* › Add, and drop it where Finder was.
+2. **Side button and corner swipe:** ⚙ › *Side button and corner swipe* › choose Quick Launch as the digital
+   assistant app. This also keeps it ready in memory, and lets it show apps' shortcuts and ask about your
+   screen. If you chose it before version 2.1, pick *None* once and then Quick Launch again.
 3. **Your own gestures:** point any gesture app (or Good Lock's One Hand Operation+) at Quick Launch, or
-   at a link:
-   - `quicklaunch://search?q=weather` opens with text
-   - `quicklaunch://ask?to=claude&q=summarize%20this` starts a prompt
-4. **Quick Settings tile**, **Share › Search with Quick Launch**, and **Quick Launch** in the text
-   selection menu all open it too.
+   at a link: `quicklaunch://search?q=weather`, `quicklaunch://ask?to=claude&q=summarize%20this`,
+   `quicklaunch://action/timer`, `quicklaunch://settings`.
+4. **Quick settings button**, **Share › Search with Quick Launch**, and **Quick Launch** in the text
+   selection menu open it too.
 
 ## Look
 
-On Galaxy phones the search card is **glass the way One UI 9 Home draws widgets**: a solid shape tinted
-from your wallpaper's palette over a blur of the screen behind it, blurred but still recognizable
-(Samsung's own blur through SemBlurInfo; Android's standard window blur does nothing on One UI). ⚙ › Look
-sets the glass (Clear, Balanced, Strong, or Frosted for One UI's dialog material) and the blur of the screen
-around it, light or dark to match the system. "Reduce transparency and blur" and Galaxy Themes turn it
-off, as they do for One UI itself.
+On Galaxy phones the search box is **glass the way One UI 9 draws widgets**: a light blur of what's behind
+it, and over that a solid shape in your wallpaper's color. ⚙ › Look has a live preview on your own wallpaper
+with sliders for the blur, the color and how dark the screen behind gets, ready-made looks, and the choice of
+leaving the rest of the screen clear or blurring it too. The box can also sit just above the keyboard.
 
-The Home screen search bar is built like the widgets One UI 9 Home turns into glass: one solid
-rounded shape in your wallpaper's colors behind the content, so Home adds its own blur and translucency.
+The Home screen bar asks One UI Home for that same glass. If the blur doesn't look right, ⚙ › Look › *Blur
+details* shows what One UI reported, ready to copy.
 
 ## Install
 
-1. Download [QuickLaunch.apk](../../releases/latest/download/QuickLaunch.apk) on the phone and install it.
-   Each push to `main` builds a new one, and it installs over the previous build.
-2. Open it and tap ⚙ for setup: *Display over other apps* (instant mode), *Notification access*,
-   *Contacts*, and the steps above.
-3. Sideloaded apps on Android 13+ need **App info › ⋮ › Allow restricted settings** before notification
-   access (and the Ctrl+Space accessibility shortcut) can be switched on.
+1. Download [QuickLaunch.apk](../../releases/latest/download/QuickLaunch.apk) on the phone and open it.
+   Every build installs over the previous one, and ⚙ tells you when there is a newer one.
+2. Tap ⚙ and go through *Setup*.
+3. If a switch is greyed out: **App info › ⋮ › Allow restricted settings**, then try again. Android
+   does this to apps that don't come from a store.
 
 It installs as `com.garrietta.quicklaunch`, so it sits next to the original if you have it.
 
 ## Privacy
 
-- Turn on *Search in the Google app* to send web searches to the Google app instead of the browser: it's
-  signed in to your account, so results and its suggestions are personalized (Quick Launch's live
-  suggestions can't be, since it has no access to your Google account).
-- What you type goes to your search engine only for **live suggestions** (switch it off in Settings), and
-  never when it's a message, an AI prompt or another action.
-- Site icons come from Google's favicon service. Nothing else uses the network.
-- Search history, notifications and contacts stay on the phone. No analytics.
+- What you type goes to your search engine for **live suggestions** (you can switch that off). It never
+  does when it's a message, an AI prompt or another action.
+- It also goes online for site icons, trending searches, exchange rates and, from the settings screen, to
+  look for updates. None of those requests say anything about you.
+- Search history, what you usually pick, notifications and contacts stay on the phone. The picture of the
+  screen is kept in memory only, until the panel closes or you send it somewhere. No analytics.
 
 ## Everything from the original
 
-Keyboard-first (Ctrl+Space, ↑ ↓, Enter, Ctrl+1–9, Ctrl+D to pin), instant overlay, frecency ranking,
-pins, most-used apps, clipboard links, long-press menus, drag to split screen, big-screen layout.
-See [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Keyboard-first (Ctrl+Space, arrows, Enter, Ctrl+1–9, Ctrl+D to pin), instant overlay, frecency ranking,
+pins, most used apps, clipboard links, drag to split screen. See [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
 ## Building
 
@@ -121,6 +126,10 @@ publishes the APK as the `latest` release. Builds are signed with one key kept i
 it for good, add repository secrets `SIGNING_KEYSTORE_B64` (base64 of a .jks with alias `quicklaunch`) and
 `SIGNING_KEYSTORE_PASSWORD`.
 
+The *UI check* workflow drives a debug build on an emulator the size of a folded Fold 8: what it shows for a
+list of queries, whether hand-offs, replies and the assistant work, and screenshots, all in the job log.
+
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+GPL-3.0. See [LICENSE](LICENSE). Icons are Google's Material icons (Apache 2.0). Exchange rates by
+[Exchange Rate API](https://www.exchangerate-api.com).

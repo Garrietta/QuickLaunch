@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- widgetStyle="colorful" asks One UI Home for its glass: it blurs the wallpaper behind the see-through background. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_search_bar"
     android:minWidth="250dp"
@@ -11,4 +13,6 @@
     android:targetCellWidth="4"
     android:targetCellHeight="1"
     android:updatePeriodMillis="0"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    app:widgetSize="wideSmall|medium"
+    app:widgetStyle="colorful" />

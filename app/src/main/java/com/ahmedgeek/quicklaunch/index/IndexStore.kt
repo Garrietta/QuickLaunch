@@ -13,12 +13,13 @@ import java.io.IOException
  * Compact binary cache of the app index. Parses in about a millisecond; no JSON, no SQLite.
  *
  * Layout: magic "QLX1", u16 version, u16 count, then per entry:
- *   i64 userSerial, UTF package, UTF class, UTF label, u8 flags (bit0 work, bit1 paused), f32 usage (v2)
+ *   i64 userSerial, UTF package, UTF class, UTF label, u8 flags (bit0 work, bit1 paused, bit2 has hours),
+ *   f32 usage (v2), 24 bytes of usage by hour when bit2 is set (v3)
  */
 object IndexStore {
     private const val TAG = "QL"
     private const val MAGIC = 0x514C5831 // "QLX1"
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     fun read(file: AtomicFile): List<AppEntry>? {
         if (!file.baseFile.exists()) return null
@@ -36,6 +37,7 @@ object IndexStore {
                     val label = input.readUTF()
                     val flags = input.readUnsignedByte()
                     val usage = if (version >= 2) input.readFloat() else 0f
+                    val hours = if (version >= 3 && flags and 0x4 != 0) ByteArray(24).also { input.readFully(it) } else null
                     out.add(
                         AppEntry(
                             userSerial = serial,
@@ -43,7 +45,10 @@ object IndexStore {
                             label = label,
                             isWork = flags and 0x1 != 0,
                             paused = flags and 0x2 != 0,
-                        ).also { it.usage = usage }
+                        ).also {
+                            it.usage = usage
+                            it.hours = hours
+                        }
                     )
                 }
                 out
@@ -69,8 +74,10 @@ object IndexStore {
                 out.writeUTF(e.component.packageName)
                 out.writeUTF(e.component.className)
                 out.writeUTF(e.label)
-                out.writeByte((if (e.isWork) 1 else 0) or (if (e.paused) 2 else 0))
+                val hours = e.hours
+                out.writeByte((if (e.isWork) 1 else 0) or (if (e.paused) 2 else 0) or (if (hours != null) 4 else 0))
                 out.writeFloat(e.usage)
+                if (hours != null) out.write(hours, 0, 24)
             }
             out.flush()
             file.finishWrite(stream)

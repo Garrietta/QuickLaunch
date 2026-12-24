@@ -24,6 +24,11 @@
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- Apps that take a picture: "ask about this screen". -->
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/*" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
@@ -35,7 +40,7 @@
     </queries>
 
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <!-- Live web suggestions and site icons. Nothing else goes over the network. -->
+    <!-- Suggestions, site icons, trending searches, exchange rates, update check. Nothing personal goes out. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Optional, asked for when first needed: people by name, direct calls, instant SMS. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -43,6 +48,8 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <!-- Timer and alarm actions without opening the Clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- "Uninstall" in the long-press menu; the system still asks. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Special permission granted by the user under Settings > Usage access; powers "most used apps". -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -53,10 +60,12 @@
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:hardwareAccelerated="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.QuickLaunch"
-        tools:ignore="GoogleAppIndexingWarning">
+        tools:ignore="GoogleAppIndexingWarning"
+        tools:targetApi="33">
 
         <!-- Entry point for gesture apps and shortcuts. Never draws; shows the overlay or the fallback activity. -->
         <activity
@@ -72,6 +81,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <!-- Makes it selectable as the default digital assistant: side key hold, corner swipe. -->
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
@@ -171,6 +183,45 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!--
+          The full digital assistant (Android 12+): opens without a cold start, is handed a picture of the
+          screen, and may read apps' shortcuts. It listens to nothing.
+        -->
+        <service
+            android:name=".assist.AssistService"
+            android:enabled="@bool/assist_service"
+            android:exported="true"
+            android:label="@string/assist_label"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/assist_service" />
+        </service>
+        <service
+            android:name=".assist.AssistSessionService"
+            android:enabled="@bool/assist_service"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service
+            android:name=".assist.NoRecognition"
+            android:enabled="@bool/assist_service"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!-- Lends the picture of the screen to the one app it is handed to. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <service
             android:name=".shortcut.SearchTileService"

@@ -1,26 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Light palette. Dark lives in values-night/colors.xml; both follow the system setting. -->
+<!--
+  Light palette. Dark lives in values-night/colors.xml; both follow the system setting. Text and fills on
+  the search card are black or white at some strength rather than fixed grays, so they stay readable on
+  glass, where the color underneath changes with the wallpaper.
+-->
 <resources>
-    <color name="card">#F7F6F6F8</color>
-    <color name="card_border">#1F000000</color>
-    <color name="card_highlight">#B3FFFFFF</color>
-    <color name="divider">#12000000</color>
-    <color name="footer">#07000000</color>
-    <color name="text_primary">#1C1C1E</color>
-    <color name="text_secondary">#6E6E73</color>
-    <color name="text_hint">#8E8E93</color>
+    <color name="text_primary">#F2101013</color>
+    <color name="text_secondary">#AD101013</color>
+    <color name="text_hint">#85101013</color>
     <color name="text_highlight">#2E000000</color>
-    <color name="row_selected">#0D000000</color>
-    <color name="row_pressed">#17000000</color>
-    <color name="keycap">#0A000000</color>
-    <color name="keycap_border">#1A000000</color>
-    <color name="icon_placeholder">#E5E5EA</color>
-    <color name="cursor">#1C1C1E</color>
+    <color name="row_selected">#12000000</color>
+    <color name="row_pressed">#1F000000</color>
+    <color name="tile">#12000000</color>
+    <color name="chip">#12000000</color>
+    <color name="chip_border">#0D000000</color>
+    <color name="divider">#14000000</color>
+    <color name="glass_rim_top">#D9FFFFFF</color>
+    <color name="glass_rim_bottom">#73FFFFFF</color>
+    <!-- The long-press menu floats over rows of text, so it is always solid. -->
+    <color name="menu_surface">#FFFDFDFE</color>
+    <color name="menu_rim_top">#14000000</color>
+    <color name="menu_rim_bottom">#1F000000</color>
+    <color name="icon_placeholder">#1A808085</color>
+    <color name="cursor">#1C6EF2</color>
     <color name="transparent">#00000000</color>
-    <!-- Card fill when One UI's blur draws the surface: none, the preset supplies the tint. -->
-    <color name="card_blur_fill">#00FFFFFF</color>
-    <color name="chip">#0F000000</color>
     <color name="settings_bg">#F2F2F7</color>
     <color name="settings_card">#FFFFFF</color>
     <color name="accent">#1C6EF2</color>
+    <color name="accent_text">#FFFFFF</color>
+    <color name="accent_soft">#1F1C6EF2</color>
+    <color name="good">#1E8E3E</color>
+    <color name="danger">#D93025</color>
 </resources>

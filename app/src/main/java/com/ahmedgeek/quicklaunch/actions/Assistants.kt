@@ -14,6 +14,7 @@ import com.ahmedgeek.quicklaunch.index.AppIndex
 import com.ahmedgeek.quicklaunch.search.Match
 import com.ahmedgeek.quicklaunch.search.TextNormalizer
 import com.ahmedgeek.quicklaunch.settings.Prefs
+import com.ahmedgeek.quicklaunch.shortcut.AutoSendService
 
 /**
  * An AI app a prompt can be handed to. [uriTemplate] (with %s for the prompt) is used when the app
@@ -44,24 +45,40 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
     @Volatile
     private var processTextTargets: Map<String, ComponentName> = emptyMap()
 
+    /** Packages that take a shared picture, for "ask about this screen". */
     @Volatile
-    var list: List<Assistant> = emptyList()
-        private set
+    private var imageTargets: Map<String, ComponentName> = emptyMap()
 
     @Volatile
+    private var found: List<Assistant> = emptyList()
+
+    /** The ones in use, last asked first. */
+    val list: List<Assistant>
+        get() {
+            val recent = prefs.recentAssistants
+            if (recent.isEmpty()) return found
+            return found.sortedBy { a -> recent.indexOf(a.id).let { if (it < 0) recent.size else it } }
+        }
+
     private var lastScan = 0L
 
-    /** Main thread: rescans at most every few minutes. [onChanged] runs on main if the list changed. */
-    fun refresh(onChanged: () -> Unit) {
+    /**
+     * Main thread: looks for assistants at most every few minutes, or right away with [force] (after a
+     * change in settings, or when apps were installed). [onChanged] runs on main if the list changed.
+     */
+    fun refresh(force: Boolean = false, onChanged: () -> Unit) {
         val now = System.currentTimeMillis()
-        if (now - lastScan < 3 * 60_000L && list.isNotEmpty()) return
+        if (!force && now - lastScan < 3 * 60_000L && found.isNotEmpty()) return
         lastScan = now
         Bg.bg.post {
-            val before = list.map { it.id }
+            val before = found.map { it.id }
             scan()
-            if (list.map { it.id } != before) Bg.main.post(onChanged)
+            if (found.map { it.id } != before) Bg.main.post(onChanged)
         }
     }
+
+    /** Assistants that can be given a picture of the screen. */
+    fun forScreen(): List<Assistant> = list.filter { it.uriTemplate == null && imageTargets.containsKey(it.packageName) }
 
     /** Apps that accept shared text, as package -> label, for the settings screen. */
     fun shareCapableApps(): List<Pair<String, String>> {
@@ -80,6 +97,7 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
     private fun scan() {
         shareTargets = resolve(Intent(Intent.ACTION_SEND).setType("text/plain"))
         processTextTargets = resolve(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain"))
+        imageTargets = resolve(Intent(Intent.ACTION_SEND).setType("image/jpeg"))
         val labels = launcherLabels()
         val installed = labels.keys
         val out = ArrayList<Assistant>()
@@ -96,7 +114,7 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
                 if (id !in prefs.disabledAssistants) out.add(Assistant(id, label, pkg))
             }
         }
-        list = out
+        found = out
     }
 
     private fun resolve(intent: Intent): Map<String, ComponentName> {
@@ -116,10 +134,23 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
     fun byPackage(pkg: String): Assistant? = list.firstOrNull { it.packageName == pkg && it.uriTemplate == null }
 
     /**
-     * Hands [prompt] to [a]. Order: documented deep link, shared text, process-text, and finally
-     * opening the app with the prompt on the clipboard. Returns false only when nothing opened.
+     * Hands [prompt] to [a], with [picture] when there is one. Order: documented deep link, shared text,
+     * process-text, and finally opening the app with the prompt on the clipboard. Returns false only when
+     * nothing opened.
      */
-    fun ask(a: Assistant, prompt: String): Boolean {
+    fun ask(a: Assistant, prompt: String, picture: Uri? = null): Boolean {
+        prefs.recentAssistants = (listOf(a.id) + prefs.recentAssistants.filter { it != a.id }).take(8)
+        if (picture != null) {
+            val i = Intent(Intent.ACTION_SEND)
+                .setType("image/jpeg")
+                .putExtra(Intent.EXTRA_STREAM, picture)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            i.clipData = ClipData.newRawUri(null, picture)
+            if (prompt.isNotBlank()) i.putExtra(Intent.EXTRA_TEXT, prompt)
+            imageTargets[a.packageName]?.let { i.component = it } ?: i.setPackage(a.packageName)
+            return start(i) && handedOff(a, prompt, withPicture = true)
+        }
+        if (prompt.isBlank()) return pm.getLaunchIntentForPackage(a.packageName)?.let { start(it) } ?: false
         a.uriTemplate?.let { template ->
             val uri = Uri.parse(template.replace("%s", Uri.encode(prompt)))
             if (start(Intent(Intent.ACTION_VIEW, uri).setPackage(a.packageName))) return handedOff(a, prompt)
@@ -149,8 +180,8 @@ class Assistants(context: Context, private val index: AppIndex, private val pref
     }
 
     /** The prompt is in the app's message box: with auto-send on, press Send there. */
-    private fun handedOff(a: Assistant, prompt: String): Boolean {
-        if (prefs.autoSendPrompts) com.ahmedgeek.quicklaunch.shortcut.AutoSendService.armIfOn(a.packageName, prompt)
+    private fun handedOff(a: Assistant, prompt: String, withPicture: Boolean = false): Boolean {
+        if (prefs.autoSendPrompts && prompt.isNotBlank()) AutoSendService.armIfOn(a.packageName, prompt, withPicture)
         return true
     }
 
