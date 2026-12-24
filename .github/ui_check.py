@@ -77,11 +77,11 @@ shot('81-opened', 0.5, log=False)
 home()
 
 # A link that was copied is offered first, anything else isn't.
-for text, link in (('https://www.example.org/page', True), ('a word', False)):
+for text, offered in (('https://www.example.org/page', True), ('a word', False)):
     sh(f"am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.CLIP --es text '{text}'")
     sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
     time.sleep(4)
-    expect(f'copied “{text}”: {"offered" if link else "not offered"}', ('example.org' in rows()) == link, rows()[:300])
+    expect(f'copied “{text}”: {"offered" if offered else "not offered"}', ('example.org' in rows()) == offered, rows()[:300])
     home()
 
 # Room above a taller keyboard, with some history.
