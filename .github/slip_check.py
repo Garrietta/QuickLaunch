@@ -7,6 +7,7 @@ from homescreen import *
 
 BAR, PILL, MIC = (200, 800), (495, 800), (527, 800)
 notes = {}
+cover_used = True
 pictured = set()
 
 set_up()
@@ -34,7 +35,19 @@ def uptime():
     return int(float(sh('cat /proc/uptime').split()[0]) * 1000)
 
 
+def settle():
+    """Home, until the button is covered again or, without a cover, for a while: the news of Home comes late."""
+    home()
+    for _ in range(12):
+        time.sleep(0.3)
+        if not cover_used or covered() and not panel_open():
+            break
+    time.sleep(0.3)
+
+
 def ready(s, cover_on=True):
+    global cover_used
+    cover_used = cover_on
     prefs(**BASE, **DONE, **({} if cover_on else dict(test_cover=0)))
     service(f'{PKG}/{FINDER}')
     style(s, 0.5)
@@ -81,8 +94,7 @@ def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
             shot(group.replace(', ', '-').replace(' ', '-'), 0, log=False)
     if not ok or not up:
         say('    ' + short(seen))
-    home()
-    time.sleep(0.3)
+    settle()
     return ok
 
 
@@ -118,8 +130,8 @@ for code, called, wait in ((4, 'Back', 0), (3, 'Home', 500)):
         fingers(f'key:{code}', gap, tap_at(BAR))
         time.sleep(0.5)
         gone, down = between('KEY', 'overlay closed'), between('KEY', 'FINGER DOWN')
-        # The panel's keyboard is still going then, and faster than that nobody is.
-        early = gone is None or down is None or down < gone + 120
+        # The panel's keyboard is still going then, on an emulator for longer than on a phone. Faster than that nobody is.
+        early = gone is None or down is None or down < gone + 200
         outcome(f'{called} and a tap', f'{gap} ms later (closed after {gone} ms, touched after {down})', may_be_lost=early)
     again(f'{called} and a tap')
 

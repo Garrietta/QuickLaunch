@@ -2,7 +2,7 @@
 file. Everything a reviewer needs ends up in the job log, the screenshots as base64 JPEGs
 (python3 .github/log_shots.py <log> <dir> turns them back into files).
 """
-import base64, io, os, re, subprocess, sys, time
+import base64, io, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 from PIL import Image
 

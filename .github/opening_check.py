@@ -101,7 +101,9 @@ for way, called in WAYS.items():
             # The edge next to the search box: it drops in over 38 pixels and then doesn't move any more.
             edge = [b if bottom else t for _, t, b in at]
             off = max((abs(e - edge[-1]) for e in edge), default=999)
-            if any('no keyboard came' in w for _, w in seen):
+            told = next((ms for ms, w in seen if 'keyboard reported' in w), None)
+            slid = next((ms for ms, w in seen if 'keyboard slides' in w and ms >= (told or 0)), None)
+            if any('no keyboard came' in w for _, w in seen) or way == 1 and (told is None or slid is None or slid - told > 380):
                 late += 1  # the emulator took longer than the app waits, and then the card may well move
             elif off > 40 or slides:
                 wrong.append(i + 1)

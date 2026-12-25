@@ -272,6 +272,7 @@ class PanelFrame(
         override fun onPrepare(animation: WindowInsetsAnimationCompat) {
             if (animation.typeMask and IME == 0) return
             sliding.add(animation)
+            if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "keyboard slides")
             if (!expecting) startSlide(animation)
         }
 
@@ -383,8 +384,8 @@ class PanelFrame(
         /** Before Android 11 there is no following the keyboard: it is there or it isn't. */
         val SLIDES = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
-        /** By then the slide of a keyboard that says it is there would have begun. */
-        const val REST_MS = 250L
+        /** By then the slide of a keyboard that says it is there would have begun, even on a busy phone. */
+        const val REST_MS = 400L
 
         /** Long enough for a keyboard to come up, twice in a row. */
         const val KEYBOARD_MS = 900L
