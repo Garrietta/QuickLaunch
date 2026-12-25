@@ -319,11 +319,19 @@ class LauncherPanel(
 
     /** Android 10+ releases the clipboard only to the focused window; hosts call this when focus arrives. */
     fun onWindowFocusGained() {
+        frame.onFocus()
         if (active && !linkChecked) refreshLink()
     }
 
-    fun showKeyboard() {
+    private fun showKeyboard() {
         if (active && !launched && !hardwareKeyboard && !frame.keyboardVisible) KeyboardUtil.showIme(input)
+    }
+
+    /** What is about to happen behind the panel may take the keyboard away for a moment. The card doesn't move for that. */
+    fun holdKeyboard() {
+        if (hardwareKeyboard || frame.roomy) return
+        frame.expectKeyboard(unsettled = true)
+        windowRoot.postDelayed({ if (!frame.roomy) showKeyboard() }, 700)
     }
 
     /**

@@ -117,9 +117,10 @@ So the tap is taken before Home gets it. `FinderService`, an accessibility servi
   moved it out of the way yet, it is handed on once more.
 - **If a tap gets to Samsung's button anyway:** nothing tells the service at once that something which lay over the Home
   screen has gone, a screen recorder's countdown for instance, so a tap in the half second after that finds no cover.
-  One UI Home reports it like any other tap. Quick Launch then opens on top of the Finder that is just coming up, and 0.3
-  seconds later Home is pressed behind it, which closes Finder (One UI Home ignores it any earlier) and which the panel
-  sits out. Should One UI ever stop reporting such taps, Finder itself is recognized by its search box, a little later.
+  One UI Home reports it like any other tap. Quick Launch then opens on top of the Finder that is just coming up, and
+  Home is pressed behind it, which closes Finder and which the panel sits out: 0.3 seconds later, since One UI Home ignores
+  it any earlier, and not before the panel has the focus, or Finder would take the keyboard with it. Should One UI ever stop
+  reporting such taps, Finder itself is recognized by its search box, a little later.
 
 There may be a better way one day: Android 17 QPR2 has a role `android.app.role.SEARCH_ENGINE` (*Default search engine
 app*), and a Home screen that takes part shows that app's own widget as its fixed search bar. The role is only open to

@@ -75,9 +75,16 @@ def keyboard_requests(most=10):
     return [l.strip()[:300] for l in text[max(at, 0):].splitlines() if 'REQUEST' in l or 'phase=' in l or 'reason=' in l][-most * 2:]
 
 
+def finders(seen):
+    """How many of Samsung's are open."""
+    return sum('FINDER OPENED' in w for _, w in seen) - sum('FINDER CLOSED' in w for _, w in seen)
+
+
 def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
     """Looks at what has come of it, 2.5 seconds later, and puts everything back for the next one."""
     time.sleep(2.5)
+    if panel_open():  # the first time after the app was stopped takes an emulator longer
+        until(lambda: keyboard_up() and finders(moments()) == 0, 6)
     seen = moments()
     up = panel_open()
     keys = keyboard_up()
@@ -85,10 +92,14 @@ def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
     tapped = t(last_touch, last=True)
     drawn = t('overlay first draw', last=True)
     slipped = t('FINDER TAPPED', last=True)
-    left = sum('FINDER OPENED' in w for _, w in seen) - sum('FINDER CLOSED' in w for _, w in seen)
+    left = finders(seen)
     took = drawn - tapped if drawn and tapped and drawn >= tapped else None
     lost = not slipped and not any('a tap' in w for _, w in seen)
-    n = notes.setdefault(group, dict(tries=0, slips=0, lost=0, took=[], slip_took=[]))
+    n = notes.setdefault(group, dict(tries=0, slips=0, lost=0, moved=0, took=[], slip_took=[]))
+    # The card has gone after a keyboard that went away for a moment.
+    if slipped and up and any(re.match(r'slide: keyboard \d{1,2},|no keyboard came', w) for _, w in seen):
+        n['moved'] += 1
+        say('    the card has moved: ' + ' / '.join(f'{t - seen[0][0]} {w}' for t, w in seen if re.match(r'slide:|no keyboard|finder:|overlay|FINDER', w))[:2500])
     n['tries'] += 1
     n['slips'] += slipped is not None
     if took is not None:
@@ -118,7 +129,7 @@ def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
 def again(group):
     n = notes[group]
     mid = lambda v: f'{sorted(v)[len(v) // 2]} ms (up to {max(v)})' if v else '-'
-    say(f'== {group}: {n["tries"]} tries, {n["slips"]} got past the cover, {n["lost"]} lost; to the first frame of the panel {mid(n["took"])}, after a slip {mid(n["slip_took"])}')
+    say(f'== {group}: {n["tries"]} tries, {n["slips"]} got past the cover (the card moved in {n["moved"]}), {n["lost"]} lost; to the first frame of the panel {mid(n["took"])}, after a slip {mid(n["slip_took"])}')
 
 
 # The first time everything takes longer.

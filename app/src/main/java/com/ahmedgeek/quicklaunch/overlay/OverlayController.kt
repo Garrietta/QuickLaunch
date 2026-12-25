@@ -81,10 +81,10 @@ class OverlayController(private val app: QuickLaunchApp) {
 
     /** Home is about to be pressed for the sake of what is behind the panel. The panel stays, and so does its keyboard. */
     fun stayThroughHome() {
-        val r = root ?: return
+        if (root == null) return
         stayUntil = SystemClock.uptimeMillis() + 1_000
         homeToCome = true
-        r.postDelayed({ if (root === r) panel?.showKeyboard() }, 700)
+        panel?.holdKeyboard()
     }
 
     fun canShow(): Boolean = Settings.canDrawOverlays(app)

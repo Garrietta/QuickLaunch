@@ -102,6 +102,9 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     @Volatile
     private var panelUp = false
 
+    /** And it has the focus, and with it the keyboard. */
+    private var inPlace = false
+
     /** And it was opened over the Home screen with the button on it. */
     private var overButton = false
     private var opening = false
@@ -141,6 +144,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         cover = ButtonCover(this, this)
         app.overlay.watcher = panel
         panelUp = app.overlay.isShowing
+        inPlace = panelUp
         instance = this
         listen()
         look(0)
@@ -149,6 +153,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     private val panel = object : OverlayController.Watcher {
         override fun onOpening() {
             panelUp = true
+            inPlace = false
             panelId = -1
             overButton = opening || last.sight == Sight.BUTTON
             // It takes a few frames before the panel gets the touches, and the second of two quick taps must not get past it.
@@ -156,6 +161,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         }
 
         override fun onInPlace() {
+            inPlace = true
             panelId = app.overlay.windowId
             uncover.run()
         }
@@ -551,8 +557,19 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
         sent = 0
         sentAt = 0
         if (!panelUp) open()
-        // One UI Home ignores it while Finder is still coming up.
-        main.postDelayed({ if (behind && panelUp && sent == 0) sendAway() }, OPENING_MS)
+        main.removeCallbacks(clearBehind)
+        main.postDelayed(clearBehind, OPENING_MS)
+    }
+
+    /**
+     * One UI Home ignores Home while Finder is still coming up. And it had better not come before the panel has the
+     * focus: until then Finder can still take the keyboard with it.
+     */
+    private val clearBehind = object : Runnable {
+        override fun run() {
+            if (!behind || !panelUp || sent > 0) return
+            if (inPlace || SystemClock.uptimeMillis() - tappedAt > 2_000) sendAway() else main.postDelayed(this, 50)
+        }
     }
 
     private fun onFinder(now: Long) {

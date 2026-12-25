@@ -180,6 +180,14 @@ class PanelFrame(
         if (windowRoot.isAttachedToWindow) ViewCompat.requestApplyInsets(windowRoot)
     }
 
+    /** The panel can be typed in from now on. A keyboard that was asked for before may not have heard it. */
+    fun onFocus() {
+        if (!expecting || keyboardVisible) return
+        askedAgain = false
+        windowRoot.removeCallbacks(noKeyboard)
+        windowRoot.postDelayed(noKeyboard, KEYBOARD_MS)
+    }
+
     /** It is there. If nothing about it moves for this long, that's it. */
     private fun awaitRest(ms: Long) {
         if (!expecting || unsettled) return
@@ -196,7 +204,9 @@ class PanelFrame(
 
     private fun waitedForKeyboard() {
         if (!expecting) return
-        if (keyboardVisible) {
+        if (!windowRoot.hasWindowFocus()) {
+            windowRoot.postDelayed(noKeyboard, KEYBOARD_MS) // until then none can come
+        } else if (keyboardVisible) {
             // Perhaps only since a moment ago, so see whether that lasts.
             unsettled = false
             awaitRest(REST_MS)
@@ -364,7 +374,9 @@ class PanelFrame(
     // --------------------------------------------------------------------------------------------
 
     fun hideKeyboard(input: View) {
-        if (keyboardVisible) KeyboardUtil.hideIme(input)
+        if (!keyboardVisible) return
+        hasArrived() // or it would be asked back
+        KeyboardUtil.hideIme(input)
     }
 
     /** Search box at the top with results under it, or just above the keyboard with results over it. */
