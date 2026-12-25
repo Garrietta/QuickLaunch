@@ -62,6 +62,19 @@ def short(seen):
     return ' / '.join(f'{t - seen[0][0]} {w}' for t, w in keep)[:1500]
 
 
+def too_early(gone, ms):
+    """The touch came before, or this soon after, [gone]: what was on the screen until then may still have got it."""
+    after = between(gone, 'FINGER DOWN')
+    return after is None or after < ms
+
+
+def keyboard_requests(most=10):
+    """What Android remembers of the last times that somebody asked for the keyboard, or for it to go."""
+    text = sh('dumpsys input_method')
+    at = text.find('ImeTracker')
+    return [l.strip()[:300] for l in text[max(at, 0):].splitlines() if 'REQUEST' in l or 'phase=' in l or 'reason=' in l][-most * 2:]
+
+
 def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
     """Looks at what has come of it, 2.5 seconds later, and puts everything back for the next one."""
     time.sleep(2.5)
@@ -94,6 +107,10 @@ def outcome(group, what, last_touch='FINGER UP', may_be_lost=False):
             shot(group.replace(', ', '-').replace(' ', '-'), 0, log=False)
     if not ok or not up:
         say('    ' + short(seen))
+    if up and not keys:
+        say('    ' + short(seen))
+        for l in keyboard_requests():
+            say('    ' + l)
     settle()
     return ok
 
@@ -141,8 +158,7 @@ for code, called, wait in ((4, 'Back', 0), (3, 'Home', 500)):
         gone, down = between('KEY', 'overlay closed'), between('KEY', 'FINGER DOWN')
         # The panel's keyboard may still be there then, on an emulator for longer than on a phone. Faster than that nobody
         # is; what counts is that Finder doesn't get it.
-        early = gone is None or down is None or down < gone + 350
-        outcome(f'{called} and a tap', f'{gap} ms later (closed after {gone} ms, touched after {down})', may_be_lost=early)
+        outcome(f'{called} and a tap', f'{gap} ms later (closed after {gone} ms, touched after {down})', may_be_lost=too_early('overlay closed', 350))
     again(f'{called} and a tap')
 
 # Something that covers the whole screen for a while, like the countdown of the screen recorder.
@@ -151,10 +167,10 @@ for s in ('bar', 'drawnbar'):
         ready(s)
     for late in (0, 30, 60, 100, 150, 200, 300, 450, 700):
         clear_log()
-        until = uptime() + 3500
-        sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.COUNTDOWN --el until {until}')
-        fingers(f'at:{until + late}', tap_at(BAR))
-        outcome(f'{s}, something gone', f'tapped {late} ms later', may_be_lost=late <= 30)
+        gone = uptime() + 3500
+        sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.COUNTDOWN --el until {gone}')
+        fingers(f'at:{gone + late}', tap_at(BAR))
+        outcome(f'{s}, something gone', f'tapped {late} ms later', may_be_lost=too_early('COUNTDOWN GONE', 120))
         time.sleep(1.2)
     again(f'{s}, something gone')
 

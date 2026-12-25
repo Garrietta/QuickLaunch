@@ -21,19 +21,19 @@ clear_log()
 sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
 shot('02-empty', 6)
 say('\n'.join(l for l in app_log().splitlines() if 'overlay' in l or 'took' in l or 'composed' in l)[:3000])
-expect('soft keyboard is up', keyboard_up())
+expect('soft keyboard is up', until(keyboard_up))
 clear_log()
 query('chrome')
 time.sleep(4)
 if not panel_open():
     say(app_log()[-6000:])
 expect('opening it again while open keeps it open', panel_open())
-expect('and the keyboard', keyboard_up())
+expect('and the keyboard', until(keyboard_up))
 for x in (112, 228):  # the keyboard's own hide button: where it is depends on the Android version
     if keyboard_up():
         sh(f'input tap {x} 1910')
         time.sleep(2)
-expect("the keyboard's hide button hides only the keyboard", panel_open() and not keyboard_up())
+expect("the keyboard's hide button hides only the keyboard", until(lambda: not keyboard_up()) and panel_open())
 for name, q, wait in (
     ('03-youtube', 'youtube', 4), ('04-muse', 'muse', 3), ('05-m', 'm', 3),
     ('06-weather', 'weather tomorrow', 4), ('07-taylor', 'taylor swift', 4), ('08-wifi', 'wifi', 3),

@@ -242,6 +242,14 @@ def wait_for(text, seconds=30):
     return False
 
 
+def until(met, seconds=20):
+    """The emulator is slow at times, so wait for things rather than for a while."""
+    end = time.time() + seconds
+    while not met() and time.time() < end:
+        time.sleep(0.7)
+    return met()
+
+
 def keyboard_up():
     return 'mInputShown=true' in sh('dumpsys input_method')
 
