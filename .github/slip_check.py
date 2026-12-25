@@ -199,6 +199,9 @@ for s in ('plain', 'bar', 'split', 'drawnbar'):
         outcome(f'{s}, not covered', f'two taps {gap} ms apart')
     again(f'{s}, not covered')
 ready('bar', cover_on=False)
+fingers(tap_at(BAR))  # the first time takes longer, and Back would be too early for the panel
+time.sleep(5)
+settle()
 clear_log()
 fingers(tap_at(BAR), 900, 'key:4')
 time.sleep(2.5)
