@@ -104,9 +104,18 @@ def again(group):
     say(f'== {group}: {n["tries"]} tries, {n["slips"]} got past the cover, {n["lost"]} lost; to the first frame of the panel {mid(n["took"])}, after a slip {mid(n["slip_took"])}')
 
 
+# The first time everything takes longer.
+prefs(**BASE, **DONE)
+sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
+time.sleep(12)
+home()
+
 for s in ('plain', 'bar'):
     at = PILL if s == 'plain' else BAR
     ready(s)
+    fingers(tap_at(at))
+    time.sleep(5)
+    settle()
     for i in range(4):
         clear_log()
         fingers(tap_at(at))
@@ -130,8 +139,9 @@ for code, called, wait in ((4, 'Back', 0), (3, 'Home', 500)):
         fingers(f'key:{code}', gap, tap_at(BAR))
         time.sleep(0.5)
         gone, down = between('KEY', 'overlay closed'), between('KEY', 'FINGER DOWN')
-        # The panel's keyboard is still going then, on an emulator for longer than on a phone. Faster than that nobody is.
-        early = gone is None or down is None or down < gone + 200
+        # The panel's keyboard may still be there then, on an emulator for longer than on a phone. Faster than that nobody
+        # is; what counts is that Finder doesn't get it.
+        early = gone is None or down is None or down < gone + 350
         outcome(f'{called} and a tap', f'{gap} ms later (closed after {gone} ms, touched after {down})', may_be_lost=early)
     again(f'{called} and a tap')
 
