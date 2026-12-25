@@ -44,6 +44,7 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
         fun onCancelled()
     }
 
+    private val dry = QuickLaunchApp.get(service).testInt("test_dry", 0) != 0
     private val wm = service.getSystemService(WindowManager::class.java)
     private val view = Touch(service)
     private var attached = false
@@ -112,6 +113,7 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
         leaving = false
         place = null
         view.visibility = View.GONE
+        Log.d(QuickLaunchApp.TAG, "cover: gone")
     }
 
     /** Out of the way for a while, but ready. */
@@ -160,6 +162,8 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
     }
 
     private fun update() {
+        Log.d(QuickLaunchApp.TAG, "cover: update, flags ${Integer.toHexString(params.flags)}, visible ${view.visibility}")
+        android.view.Choreographer.getInstance().postFrameCallback { view.post { Log.d(QuickLaunchApp.TAG, "cover: laid out") } }
         try {
             if (attached) wm.updateViewLayout(view, params) else wm.addView(view, params)
             attached = true
@@ -219,6 +223,10 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) notForUs = through
+            if (dry) {
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) Log.d(QuickLaunchApp.TAG, "cover: GOT IT, through $through")
+                return true
+            }
             if (notForUs) {
                 wasInTheWay = true
                 return true

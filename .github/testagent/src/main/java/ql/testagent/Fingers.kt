@@ -32,6 +32,13 @@ object Fingers {
             when (a.substringBefore(':')) {
                 "tap" -> value.split(',').let { (x, y) -> tap(x.toFloat(), y.toFloat()) }
                 "key" -> key(value.toInt())
+                "poke" -> value.split(',').let { (x, y) ->
+                    val down = SystemClock.uptimeMillis()
+                    Log.i("QLAGENT", "POKE")
+                    touch(MotionEvent.ACTION_DOWN, down, x.toFloat(), y.toFloat())
+                    SystemClock.sleep(4)
+                    touch(MotionEvent.ACTION_CANCEL, down, x.toFloat(), y.toFloat())
+                }
                 "at" -> SystemClock.sleep(maxOf(0, value.toLong() - SystemClock.uptimeMillis()))
                 else -> SystemClock.sleep(a.toLong())
             }

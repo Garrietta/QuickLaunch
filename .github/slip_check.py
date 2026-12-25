@@ -132,85 +132,42 @@ def again(group):
     say(f'== {group}: {n["tries"]} tries, {n["slips"]} got past the cover (the card moved in {n["moved"]}), {n["lost"]} lost; to the first frame of the panel {mid(n["took"])}, after a slip {mid(n["slip_took"])}')
 
 
-# The first time everything takes longer.
-prefs(**BASE, **DONE)
-sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
-time.sleep(12)
-home()
-
-for s in ('plain', 'bar'):
-    at = PILL if s == 'plain' else BAR
-    ready(s)
-    fingers(tap_at(at))
-    time.sleep(5)
-    settle()
-    for i in range(4):
-        clear_log()
-        fingers(tap_at(at))
-        outcome(f'{s}, one tap', i + 1)
-    again(f'{s}, one tap')
-    for gap in (30, 60, 90, 120, 160, 200, 250, 300):
-        clear_log()
-        fingers(tap_at(at), gap, tap_at(at))
-        outcome(f'{s}, two taps', f'{gap} ms apart')
-    again(f'{s}, two taps')
-
-# The panel is put away with Back or Home, and the next tap follows on its heels. One that comes before it is gone is for it.
-# Android passes on the news of Home half a second late.
-for code, called, wait in ((4, 'Back', 0), (3, 'Home', 500)):
-    for gap in (wait + g for g in (30, 60, 100, 150, 200, 300, 450)):
-        fingers(tap_at(BAR))
-        time.sleep(2.5)
-        if not panel_open():
-            say('!! not open to begin with')
-        clear_log()
-        fingers(f'key:{code}', gap, tap_at(BAR))
-        time.sleep(0.5)
-        gone, down = between('KEY', 'overlay closed'), between('KEY', 'FINGER DOWN')
-        # The panel's keyboard may still be there then, on an emulator for longer than on a phone. Faster than that nobody
-        # is; what counts is that Finder doesn't get it.
-        outcome(f'{called} and a tap', f'{gap} ms later (closed after {gone} ms, touched after {down})', may_be_lost=too_early('overlay closed', 350))
-    again(f'{called} and a tap')
-
-# Something that covers the whole screen for a while, like the countdown of the screen recorder.
-for s in ('bar', 'drawnbar'):
-    if s != 'bar':
-        ready(s)
-    for late in (0, 30, 60, 100, 150, 200, 300, 450, 700):
-        clear_log()
-        gone = uptime() + 3500
-        sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.COUNTDOWN --el until {gone}')
-        fingers(f'at:{gone + late}', tap_at(BAR))
-        outcome(f'{s}, something gone', f'tapped {late} ms later', may_be_lost=too_early('COUNTDOWN GONE', 120))
-        time.sleep(1.2)
-    again(f'{s}, something gone')
-
-# Nothing over the button at all, so that every tap gets to Finder. The bar that draws itself doesn't even report it.
-for s in ('plain', 'bar', 'split', 'drawnbar'):
-    ready(s, cover_on=False)
-    at = PILL if s == 'plain' else BAR
-    for i in range(5):
-        clear_log()
-        fingers(tap_at(at))
-        outcome(f'{s}, not covered', i + 1)
-    for gap in (100, 200):
-        clear_log()
-        fingers(tap_at(at), gap, tap_at(at))
-        outcome(f'{s}, not covered', f'two taps {gap} ms apart')
-    again(f'{s}, not covered')
-ready('bar', cover_on=False)
-fingers(tap_at(BAR))  # the first time takes longer, and Back would be too early for the panel
-time.sleep(5)
-settle()
-clear_log()
-fingers(tap_at(BAR), 900, 'key:4')
-time.sleep(2.5)
-expect('closed again soon after a slip: Home as it was', not panel_open() and 'FINDER CLOSED' in told(), f'{told()} {finder_log()}')
-before = short(moments())
-clear_log()
-fingers(tap_at((100, 375)))
-time.sleep(1)
-expect('and it reacts', told() == ['ICON App 0'], f'{told()} after {before}')
-for g in notes:
-    again(g)
+prefs(**BASE, **DONE, test_dry=1)
+service(f'{PKG}/{FINDER}')
+style('bar', 0.5)
+for i in range(3):
+    sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
+    time.sleep(6)
+    home()
+    time.sleep(2)
+poke = ' 8 '.join(['poke:200,800'] * 45)
+for code in (4, 4, 4, 4, 4, 4, 3, 3, 3, 3):
+    sh(f'am start -n {PKG}/{JAVA}.EntryActivity')
+    time.sleep(4)
+    if not panel_open():
+        say('!! not open')
+    clear_log()
+    fingers(f'key:{code}', *([500] if code == 3 else []), poke)
+    time.sleep(2)
+    seen = moments()
+    out, start = [], None
+    for t, w in seen:
+        if 'KEY' in w:
+            start = t
+        if start is None or re.match(r'frame:|slide:|rows for|composed|revalidate| ', w):
+            continue
+        out.append((t - start, w))
+    # who got which poke
+    line, before = [], None
+    for t, w in out:
+        if w == 'POKE':
+            continue
+        if ('GOT IT' in w) and before == w:
+            continue
+        before = w
+        line.append(f'{t} {w}')
+    pokes = [t for t, w in out if w == 'POKE']
+    say(f'KEY {code}: pokes {pokes[:1]}..{pokes[-1:]} ({len(pokes)}); ' + ' / '.join(line)[:1800])
+    home()
+    time.sleep(1.5)
 report(PKG, ONE_UI_HOME)

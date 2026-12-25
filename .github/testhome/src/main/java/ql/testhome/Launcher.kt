@@ -198,6 +198,11 @@ class Launcher : Activity() {
         }, 130)
     }
 
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) say("HOME GOT IT")
+        return super.dispatchTouchEvent(e)
+    }
+
     private fun closeFinder(): Boolean {
         val f = finder ?: return false
         say("FINDER CLOSED")

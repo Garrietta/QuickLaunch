@@ -248,6 +248,7 @@ class OverlayController(private val app: QuickLaunchApp) {
             } catch (e: RuntimeException) {
                 Log.w(QuickLaunchApp.TAG, "overlay removeView failed", e)
             }
+            Log.d(QuickLaunchApp.TAG, "overlay removed")
         }
         if (watcher?.onClosed(back, remove) == true) {
             r.viewTreeObserver.addOnPreDrawListener { false } // what is on the screen stays as it is until then
