@@ -25,14 +25,6 @@ def hide_keyboard():
     sh('input tap 112 1910')  # its own button for that
 
 
-def until(met, seconds=20):
-    """The emulator is slow at times, so wait for things rather than for a while."""
-    end = time.time() + seconds
-    while not met() and time.time() < end:
-        time.sleep(0.7)
-    return met()
-
-
 def settled():
     """The card, once it has stopped moving."""
     before = None

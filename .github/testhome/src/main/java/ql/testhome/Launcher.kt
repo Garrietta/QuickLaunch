@@ -8,7 +8,9 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -28,8 +30,8 @@ private fun say(s: String) = Log.i("QLHOME", s)
 private fun pill(color: Int) = GradientDrawable().apply { cornerRadius = 1000f; setColor(color) }
 
 /**
- * Places are those of One UI 9 on a folded Galaxy Z Fold 8 (1248 x 1972). Everything it is asked to do is
- * written to the log. How One UI makes its search boxes isn't known, so there are several ways, chosen by "style".
+ * Places are those of One UI 9 on a folded Galaxy Z Fold 8 (1248 x 1972), or all of it smaller by "scale", for an
+ * emulator that is to be as quick as a phone. Everything it is asked to do is written to the log. How One UI makes its search boxes isn't known, so there are several ways, chosen by "style".
  *
  * Google's box and Finder's button next to each other: plain (a name in the code nobody could know), ids (named as
  * in One UI 8.5), row (in a line together, and Google's says nothing about itself), drawn (one view that draws
@@ -45,21 +47,40 @@ class Launcher : Activity() {
     private var finder: View? = null
     private var page = 0
     private var style = "plain"
+    private var busyUntil = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setDecorFitsSystemWindows(false)
         root = Pages(this)
-        setContentView(root)
+        root.pivotX = 0f
+        root.pivotY = 0f
+        setContentView(FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(1248, 1972)) })
+        scale(intent)
         build(intent.getStringExtra("style") ?: "plain")
+    }
+
+    private fun scale(intent: Intent) {
+        scale = intent.getFloatExtra("scale", scale)
+        root.scaleX = scale
+        root.scaleY = scale
     }
 
     /** Home was pressed, or a test wants another kind of button. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (SystemClock.uptimeMillis() < busyUntil) { // One UI Home does the same
+            say("HOME IGNORED")
+            return
+        }
         closeFinder()
         closeDrawer()
+        scale(intent)
         intent.getStringExtra("style")?.let { build(it) }
+    }
+
+    private companion object {
+        var scale = 1f
     }
 
     private fun build(style: String) {
@@ -96,7 +117,7 @@ class Launcher : Activity() {
 
     private fun word() = TextView(this).apply {
         setText(R.string.finder_on_indicator)
-        textSize = 15f
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, 40f) // all sizes here are those of the phone, whatever the emulator's
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -137,26 +158,28 @@ class Launcher : Activity() {
 
     private fun icon(name: String) = TextView(this).apply {
         text = name
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, 36f)
         gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
         setTextColor(-1)
         background = GradientDrawable().apply { cornerRadius = 60f; setColor(0x442288FF) }
         setOnClickListener { say("ICON $name") }
     }
 
-    // One UI Home waits a tenth of a second and then fades over to its Finder screen.
+    // One UI Home fades over to its Finder screen at once, and that asks for the keyboard a moment later.
     private fun tapFinder() {
         say("FINDER TAPPED")
-        root.postDelayed({ openFinder() }, 100)
+        root.post { openFinder() }
     }
 
     private fun tapMicrophone() {
         say("MIC")
-        root.postDelayed({ openFinder() }, 100)
+        root.post { openFinder() }
     }
 
     private fun openFinder() {
         if (finder != null) return
         say("FINDER OPENED")
+        busyUntil = SystemClock.uptimeMillis() + 150
         val f = FrameLayout(this)
         f.setBackgroundColor(0xEE101018.toInt())
         f.isClickable = true
@@ -164,11 +187,15 @@ class Launcher : Activity() {
         put(f, box, 80, 900, 1088, 140)
         f.alpha = 0f
         root.addView(f)
-        f.animate().alpha(1f).setDuration(200).start()
-        home.animate().alpha(0f).setDuration(200).start()
+        f.animate().alpha(1f).setDuration(100).start()
+        home.animate().alpha(0f).setDuration(50).start()
         finder = f
-        box.requestFocus()
-        box.post { getSystemService(InputMethodManager::class.java).showSoftInput(box, 0) }
+        box.postDelayed({
+            if (finder === f) {
+                box.requestFocus()
+                getSystemService(InputMethodManager::class.java).showSoftInput(box, 0)
+            }
+        }, 130)
     }
 
     private fun closeFinder(): Boolean {
@@ -176,8 +203,8 @@ class Launcher : Activity() {
         say("FINDER CLOSED")
         finder = null
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
-        f.animate().alpha(0f).setDuration(200).withEndAction { root.removeView(f) }.start()
-        if (drawer == null) home.animate().alpha(1f).setDuration(200).start()
+        f.animate().alpha(0f).setDuration(100).withEndAction { root.removeView(f) }.start()
+        if (drawer == null) home.animate().alpha(1f).setDuration(100).start()
         return true
     }
 
@@ -189,7 +216,7 @@ class Launcher : Activity() {
         d.isClickable = true
         for (i in 0 until 20) put(d, icon("Drawer $i"), 100 + (i % 4) * 270, 300 + (i / 4) * 290, 230, 250) // number 19 is where the button was
         val search = TextView(this).apply { text = "Search"; gravity = Gravity.CENTER; setTextColor(-1); background = pill(0x88333333.toInt()) }
-        search.setOnClickListener { say("DRAWER SEARCH"); root.postDelayed({ openFinder() }, 100) }
+        search.setOnClickListener { say("DRAWER SEARCH"); root.post { openFinder() } }
         put(d, search, 104, 1760, 1040, 130)
         d.translationY = 400f
         d.alpha = 0f
@@ -282,6 +309,7 @@ class Launcher : Activity() {
                 }
                 val r = Rect(if (id == 1) other else finder)
                 val at = IntArray(2).also { getLocationOnScreen(it) }
+                r.set((r.left * scale).toInt(), (r.top * scale).toInt(), (r.right * scale).toInt(), (r.bottom * scale).toInt())
                 r.offset(at[0], at[1])
                 n.setBoundsInScreen(r)
                 n.setParent(this@DrawnBar)

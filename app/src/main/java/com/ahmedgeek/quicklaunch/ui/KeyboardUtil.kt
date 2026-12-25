@@ -8,10 +8,37 @@ import android.view.WindowInsets
 import android.view.WindowInsetsAnimationControlListener
 import android.view.WindowInsetsAnimationController
 import android.view.inputmethod.InputMethodManager
+import androidx.annotation.RequiresApi
 
 object KeyboardUtil {
     /** Debug builds: an emulator always claims to have a keyboard. */
     var touchOnly = false
+
+    /**
+     * Debug builds: the way it often goes on One UI 9, which emulators don't show. The keyboard is reported as there
+     * (1), or there and gone again (2), and only then slides in.
+     */
+    var reportedFirst = 0
+
+    /** For that: how tall the panel is to take the keyboard for until it really slides in. */
+    var pretended = 0
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun showReportedFirst(view: View) {
+        val root = view.rootView
+        if (!root.isAttachedToWindow) return
+        if (!root.hasWindowFocus()) { // nobody would hear it being asked for
+            root.postDelayed({ showReportedFirst(view) }, 20)
+            return
+        }
+        fun report(height: Int) {
+            pretended = height
+            root.requestApplyInsets()
+        }
+        report((root.height * 0.44f).toInt())
+        if (reportedFirst > 1) root.postDelayed({ report(0) }, 30)
+        root.postDelayed({ showIme(view) }, 60)
+    }
 
     /** True when a physical keyboard is attached and usable, so the IME should stay out of the way. */
     fun hasHardwareKeyboard(config: Configuration): Boolean =
@@ -38,6 +65,7 @@ object KeyboardUtil {
             showIme(view)
             return
         }
+        if (reportedFirst > 0) return showReportedFirst(view)
         val controller = view.windowInsetsController
         if (controller == null) {
             showIme(view)

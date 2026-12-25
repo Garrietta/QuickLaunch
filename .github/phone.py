@@ -2,7 +2,7 @@
 file. Everything a reviewer needs ends up in the job log, the screenshots as base64 JPEGs
 (python3 .github/log_shots.py <log> <dir> turns them back into files).
 """
-import base64, io, os, re, subprocess, sys, time
+import base64, io, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 from PIL import Image
 
@@ -141,6 +141,7 @@ def prefs(**values):
     sh('chmod 644 /data/local/tmp/settings.xml')
     sh(f'run-as {PKG} mkdir -p shared_prefs')
     sh(f'run-as {PKG} cp /data/local/tmp/settings.xml shared_prefs/settings.xml', check=True)
+    sh(f'am force-stop {PKG}')  # Android starts its assistant again at once, perhaps before the file was there
 
 
 def history(*searches):
@@ -241,6 +242,14 @@ def wait_for(text, seconds=30):
     return False
 
 
+def until(met, seconds=20):
+    """The emulator is slow at times, so wait for things rather than for a while."""
+    end = time.time() + seconds
+    while not met() and time.time() < end:
+        time.sleep(0.7)
+    return met()
+
+
 def keyboard_up():
     return 'mInputShown=true' in sh('dumpsys input_method')
 
@@ -291,6 +300,7 @@ def set_up():
     sh(f'cmd notification allow_listener {PKG}/{JAVA}.notify.NotificationListener')
     sh(f'pm grant {PKG} android.permission.READ_CONTACTS')
     sh('setprop log.tag.QL DEBUG')
+    sh('settings put global hide_error_dialogs 1')  # a busy emulator likes to say that something isn't responding
     sh(f'am broadcast -n {AGENT}/.AgentReceiver -a ql.testagent.WALLPAPER')
     # A person and two notifications to find.
     sh('content insert --uri content://com.android.contacts/raw_contacts --bind account_name:n: --bind account_type:n:')

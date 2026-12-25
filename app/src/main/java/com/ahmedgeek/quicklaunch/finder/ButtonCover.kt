@@ -77,7 +77,7 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
     /** Asked to go meanwhile. It stays that long, or the touch would be lost. */
     private var leaving = false
 
-    /** Out of the way of touches, although still there. */
+    /** Out of the way of touches, although still there: it is back in the way sooner than if it had to be shown again. */
     private var through = false
 
     /** A touch that was meant to go through ended here after all: Android hadn't caught up yet. */
@@ -113,6 +113,11 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
         view.visibility = View.GONE
     }
 
+    /** Out of the way for a while, but ready. */
+    fun rest() {
+        if (inUse) leaving = true else letThrough()
+    }
+
     /** What the finger wanted has been seen to. */
     fun release() {
         view.removeCallbacks(forgotten)
@@ -123,8 +128,9 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
     /** Let new touches through from now on, for handing one on to the Home screen. A finger that is down stays here. */
     fun letThrough() {
         wasInTheWay = false
-        if (place == null || through) return
+        if (through) return
         through = true
+        if (place == null) return // it is on its way out as it is, which can take Android a moment as well
         params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         update()
     }
@@ -212,7 +218,7 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
                     inUse = true
                     removeCallbacks(forgotten)
                     glow(shapeAt(e.rawX, e.rawY))
-                    postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+                    postDelayed(hold, ViewConfiguration.getLongPressTimeout() + LONGER_MS)
                     listener.onTouched()
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -243,5 +249,10 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
             }
             return true
         }
+    }
+
+    private companion object {
+        /** Holding opens Samsung's Finder, which a slow tap must not: so it takes a little longer than elsewhere. */
+        const val LONGER_MS = 250L
     }
 }

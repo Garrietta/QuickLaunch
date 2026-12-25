@@ -7,6 +7,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -15,11 +17,17 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PixelFormat
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -107,6 +115,36 @@ class AgentReceiver : BroadcastReceiver() {
         }
         if (intent.action == "ql.testagent.WALLPAPER") {
             android.app.WallpaperManager.getInstance(context).setBitmap(scene())
+            return
+        }
+        if (intent.action == "ql.testagent.CLIP") {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Copied", intent.getStringExtra("text")))
+            return
+        }
+        if (intent.action == "ql.testagent.COUNTDOWN") {
+            val wm = context.applicationContext.getSystemService(WindowManager::class.java)
+            val v = View(context.applicationContext).apply {
+                setBackgroundColor(0x60000000)
+                setOnClickListener { Log.i("QLAGENT", "COUNTDOWN TOUCHED") }
+            }
+            val p = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT,
+            )
+            wm.addView(v, p)
+            Log.i("QLAGENT", "COUNTDOWN")
+            Handler(Looper.getMainLooper()).postAtTime({
+                wm.removeViewImmediate(v)
+                // And then the recorder's small button at the top, which announces itself.
+                val button = View(context.applicationContext).apply { setBackgroundColor(0xFFCC2020.toInt()) }
+                p.width = 160
+                p.height = 60
+                p.gravity = Gravity.TOP or Gravity.START
+                wm.addView(button, p)
+                button.post { button.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) }
+                button.postDelayed({ wm.removeViewImmediate(button) }, 3000)
+                Log.i("QLAGENT", "COUNTDOWN GONE")
+            }, intent.getLongExtra("until", 0))
             return
         }
         if (intent.action == "read") {

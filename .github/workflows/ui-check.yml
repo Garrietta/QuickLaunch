@@ -9,14 +9,16 @@ on:
 
 jobs:
   emulator:
-    name: ${{ matrix.check }}
+    name: ${{ matrix.check }}-${{ matrix.api }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # The app itself, how it uses the room without a keyboard, and Samsung's Finder on the Home screen opening it.
-        check: [ui_check, room_check, finder_check]
+        # The app itself, how it opens, how it uses the room without a keyboard, Samsung's Finder on the Home screen
+        # opening it, and doing so at bad moments. Android 17 is what One UI 9 is made of.
+        check: [ui_check, opening_check, room_check, finder_check, slip_check]
+        api: ['35', '37.0']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -25,7 +27,7 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew -Ptestagent :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :testagent:assembleDebug :testhome:assembleDebug --no-daemon
-      - run: python3 -m pip install --quiet --break-system-packages pillow
+      - run: python3 -m pip install --quiet --break-system-packages pillow opencv-python-headless
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -35,7 +37,7 @@ jobs:
         env:
           MATTE: ${{ contains(github.event.head_commit.message, '[matte]') && '1' || '' }}
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_7

@@ -2,10 +2,8 @@
 """Samsung's Finder button and Finder bar opening Quick Launch, tried on a stand-in for One UI Home (.github/testhome).
 Run by .github/workflows/ui-check.yml.
 """
-from phone import *
+from homescreen import *
 
-ONE_UI_HOME = 'com.sec.android.app.launcher'
-FINDER = f'{JAVA}.finder.FinderService'
 PILL = (990, 1600)
 BAR = (400, 1600)  # in the wide bar, and in Google's box when that is there
 MIC = (1055, 1600)
@@ -16,32 +14,8 @@ KINDS = {
     'plain': BUTTON, 'ids': BUTTON, 'row': BUTTON, 'drawn': BUTTON,
     'bar': '[104,1537][1144,1667]', 'split': '[104,1537][1124,1667]', 'drawnbar': '[104,1537][1143,1667]',
 }
-WIDE = ('bar', 'split', 'drawnbar')
 
 set_up()
-
-
-def told():
-    """What the stand-in Home has been asked to do since the log was cleared."""
-    text = subprocess.run(['adb', 'logcat', '-d', '-s', 'QLHOME:I'], capture_output=True, text=True, errors='replace').stdout
-    return [l.split('QLHOME', 1)[1].split(': ', 1)[-1].strip() for l in text.splitlines() if 'QLHOME' in l]
-
-
-def finder_log():
-    return ' / '.join(l[6:18] + ' ' + l.split('finder: ', 1)[1] for l in app_log().splitlines() if 'finder: ' in l)[-900:]
-
-
-def cover():
-    """Where the invisible button is on the screen, None when it isn't."""
-    for b in sh('dumpsys window windows').split('Window #'):
-        if b and 'Finder button cover' in b.splitlines()[0] and 'isVisible=true' in b:
-            m = re.search(r'\bframe=(\[-?\d+,-?\d+\]\[-?\d+,-?\d+\])', b)
-            return m.group(1) if m else '?'
-    return None
-
-
-def covered():
-    return cover() is not None
 
 
 def press(ms=0, at=PILL):
@@ -49,15 +23,7 @@ def press(ms=0, at=PILL):
     sh(f'input swipe {x} {y} {x} {y} {ms}' if ms else f'input tap {x} {y}')
 
 
-def style(s):
-    sh(f'am start -n {ONE_UI_HOME}/ql.testhome.Launcher --es style {s}')
-    time.sleep(3)
-
-
-r = subprocess.run(['adb', 'install', '-r', '-g', '.github/testhome/build/outputs/apk/debug/testhome-debug.apk'], capture_output=True, text=True)
-say('stand-in One UI Home', r.stdout.strip()[-80:], r.stderr.strip()[-300:])
-say(sh(f'cmd package set-home-activity {ONE_UI_HOME}/ql.testhome.Launcher'))
-home()
+install_home()
 prefs(**BASE, **DONE)
 style('plain')
 clear_log()
@@ -95,6 +61,10 @@ for s, place in KINDS.items():
     time.sleep(2)
     expect(f'{s}: a tap on it opens Quick Launch', panel_open(), f'{told()} {finder_log()}')
     expect(f'{s}: and Finder never hears of it', not any('FINDER' in t for t in told()), str(told()))
+    for _ in range(8):  # it stays until the panel gets the touches, which takes long the first time
+        if not covered():
+            break
+        time.sleep(0.5)
     expect(f'{s}: the cover is out of the way of the panel', not covered())
     if s in ('plain', 'bar'):
         shot(f'22-opened-from-{s}', 1.5, log=False)
@@ -217,8 +187,11 @@ for wait in (0, 0, 0.1, 0.25):
     time.sleep(wait)
     press()
     time.sleep(2)
-    mine, its = finder_log().count('a tap on'), agent_log().count('TOUCH')
+    mine, its = finder_log().count('a tap'), agent_log().count('TOUCH')
     expect(f'a tap in an app that has just opened is its own ({wait} s)', its == 1 or not mine, f'{mine} {its} {told()} {finder_log()}')
+    if panel_open():
+        key(4)
+        time.sleep(1.5)
     clear_log()
     press()
     time.sleep(1)
@@ -261,16 +234,25 @@ time.sleep(3)
 prefs(**BASE, **DONE, test_cover=0)
 service(f'{PKG}/{FINDER}')
 style('plain')
-clear_log()
-press()
-time.sleep(4)
-expect('Finder that opened anyway is closed, and Quick Launch opens', panel_open() and 'FINDER CLOSED' in told(), f'{told()} {finder_log()}')
-key(4)
-time.sleep(1.5)
-clear_log()
-press(at=(200, 750))
-time.sleep(1)
-expect('with the Home screen behind it', told() == ['ICON App 0'], str(told()))
+for s in ('plain', 'bar', 'drawnbar'):
+    style(s)
+    clear_log()
+    press(at=BAR if s in WIDE else PILL)
+    time.sleep(4)
+    late = between('FINDER TAPPED', 'overlay first draw')
+    expect(f'{s}: when Finder opens anyway, Quick Launch opens on top of it', panel_open() and 'FINDER OPENED' in told(), f'{told()} {finder_log()}')
+    say(f'{s}: {late} ms after the tap')
+    expect(f'{s}: without waiting for Finder to be gone', late is not None and late < (between('FINDER TAPPED', 'FINDER CLOSED') or 9999), f'{late}')
+    expect(f'{s}: Finder is closed behind it', 'FINDER CLOSED' in told(), f'{told()} {finder_log()}')
+    expect(f'{s}: and Quick Launch stays, with the keyboard', panel_open() and keyboard_up(), finder_log())
+    if s == 'bar':
+        shot('24-slipped', 0.5, log=False)
+    key(4)
+    time.sleep(1.5)
+    clear_log()
+    press(at=(200, 750))
+    time.sleep(1)
+    expect(f'{s}: with the Home screen behind it', told() == ['ICON App 0'], str(told()))
 
 # Settings: what it says about itself.
 prefs(**BASE, **DONE)
@@ -293,7 +275,10 @@ for s in ('plain', 'drawn', 'bar'):
     style(s)
     clear_log()
     press(at=BAR if s in WIDE else PILL)
-    time.sleep(3)
+    for _ in range(8):  # its first start takes a while
+        time.sleep(1)
+        if panel_open():
+            break
     expect(f'release build, {s}: the button opens Quick Launch', panel_open() and not any('FINDER' in t for t in told()), str(told()))
     home()
 service('', on=False)

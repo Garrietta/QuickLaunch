@@ -22,7 +22,8 @@ class ClipboardLinkSource(context: Context) {
     private var cachedTimestamp = Long.MIN_VALUE
     private var cachedLink: String? = null
 
-    /** Main thread. Null when the clipboard is empty, unreadable, or holds no link. */
+    /** Not on the main thread, Android may take its time. Null when the clipboard is empty, unreadable, or holds no link. */
+    @Synchronized
     fun currentLink(): String? {
         val desc: ClipDescription = try {
             manager?.primaryClipDescription

@@ -38,11 +38,16 @@ from the long press starts the same system drag a launcher uses, so Android show
 **Opening** (`PanelEntrance`): the first frame shows the search box as a pill, and the card then grows to its real
 height while the results fade in and the window's dimming comes up. The card changes size through layout rather than
 being clipped or faded, because One UI's blur follows a view's bounds but not its clipping or transparency; the content
-is measured once, so a frame costs next to nothing. The keyboard's height is remembered per screen size and kept free
-from the first frame (`PanelFrame.expectKeyboard`), so the card doesn't shrink when the keyboard arrives.
+is measured once, so a frame costs next to nothing. A frame that comes late makes the rest of it later, not faster, since
+a pause goes unnoticed and a jump doesn't. What can wait does (warming up icons), and what Android may take its time with
+isn't asked on the main thread (the clipboard). The keyboard's height is remembered per screen size and kept free
+from the first frame (`PanelFrame.expectKeyboard`), so the card doesn't shrink when the keyboard arrives. The place is
+kept until the keyboard has come to rest, not just until Android says that it is there: on One UI 9 the panel often
+hears that first, and only then does the keyboard slide in from below.
 
 **The keyboard goes, the card grows.** `PanelFrame` follows the keyboard's own animation
-(`WindowInsetsAnimation`), so the card's bottom edge goes down with it while the top edge stays put. The height in
+(`WindowInsetsAnimation`), so the card's bottom edge goes down with it while the top edge stays put. It goes along only
+with a keyboard that it stands on; one that starts out from somewhere else is left to itself. The height in
 between is worked out from where it started and where it will end (`ResultsScroll.grown`), and the list is made longer
 before the first step: `Composer` only ever adds to its end, so nothing that was showing moves, not even under the
 finger that pulled at it. Another request asks for searches that go on with a further word.
@@ -76,6 +81,10 @@ service bound, so there is no cold start. The session shows no UI of its own: it
 2.5 s for the picture of the screen, which `ScreenContext` holds in memory until the panel closes. The role also
 allows `LauncherApps.getShortcuts`; without it, `Shortcuts` reads apps' fixed shortcuts from their manifests.
 
+Android 17 leaves *Use screenshot* off when an assistant is chosen, and then tells the session that there is no picture
+even before showing it. A session that hides itself on that news takes back its own showing, and the button does nothing.
+So it is hidden only once it has been shown.
+
 ## Samsung's Finder button
 
 Since One UI 6 the Finder that opens from the Home screen is part of One UI Home; the separate Finder app is an empty
@@ -93,17 +102,25 @@ So the tap is taken before Home gets it. `FinderService`, an accessibility servi
   No coordinates or view names are assumed, since those change with the version, the grid and the side of the fold.
   Whatever else is in the shape decides: small things at its far end are the microphone, anything larger is
   somebody else's box, and a switch in the same line makes it a setting that happens to be called Finder.
-- **When:** window changes are always reported to the service, changes inside a window only while One UI Home is in
-  front. The cover goes as soon as the button does (app list, folder, notification shade, another app) and while the
-  panel is open. Android's list of windows lags by up to half a second, so the first word counts: Home reporting back
-  brings the cover back at once.
+- **When:** window changes are always reported to the service, changes inside a window only while One UI Home is on the
+  screen, and taps while it was the last app to come to the front. The cover goes as soon as the button does (app list,
+  folder, notification shade, another app) and once the panel is in place, not before: until then it takes the second of
+  two quick taps. Android's list of windows lags by up to half a second, so the first word counts: Home reporting back,
+  or the panel closing over it, brings the cover back at once, and a list that still has the closed panel in it is
+  ignored.
 - **The microphone** asks the phone's speech recognition (`VoiceActivity`, the same request One UI Home itself makes)
   and searches for the answer in Quick Launch. A phone without any keeps Samsung's.
 - **Touches meant for something else** go on: every touch makes the service look again, a tap is handed on if the
-  button is gone, and a swipe that began on the button is repeated on the Home screen. Holding presses the real button.
+  button is gone, and a swipe that began on the button is repeated on the Home screen. Holding presses the real button;
+  that takes a little longer than a long press elsewhere, so that a slow tap isn't taken for one.
   The cover never goes away under a finger, and if a touch it hands on ends up on the cover again, because Android hadn't
   moved it out of the way yet, it is handed on once more.
-- **If Finder opens anyway**, because a tap came too early, it is sent Back and Quick Launch opens.
+- **If a tap gets to Samsung's button anyway:** nothing tells the service at once that something which lay over the Home
+  screen has gone, a screen recorder's countdown for instance, so a tap in the half second after that finds no cover.
+  One UI Home reports it like any other tap. Quick Launch then opens on top of the Finder that is just coming up, and
+  Home is pressed behind it, which closes Finder and which the panel sits out: 0.3 seconds later, since One UI Home ignores
+  it any earlier, and not before the panel has the focus, or Finder would take the keyboard with it. Should One UI ever stop
+  reporting such taps, Finder itself is recognized by its search box, a little later.
 
 There may be a better way one day: Android 17 QPR2 has a role `android.app.role.SEARCH_ENGINE` (*Default search engine
 app*), and a Home screen that takes part shows that app's own widget as its fixed search bar. The role is only open to
@@ -222,16 +239,22 @@ Messages, prompts and other action text are never sent for suggestions (`Compose
 
 ## Checking it without a phone
 
-The *UI check* workflow installs a debug build on three emulators the size of a folded Fold 8:
+The *UI check* workflow installs a debug build on emulators the size of a folded Fold 8, with Android 15 and with
+Android 17, which One UI 9 is made of:
 
 - `.github/ui_check.py` goes through the app together with a small stand-in AI app (`.github/testagent`): what the
   panel showed for each query, pass or fail for hand-offs, auto-send, replies, the assistant and Back.
+- `.github/opening_check.py` opens the panel again and again and follows the card frame by frame while the keyboard comes
+  up, also in the order of events seen on One UI 9 (`test_ime`).
 - `.github/room_check.py` puts the keyboard away and measures the card.
 - `.github/finder_check.py` tries Samsung's Finder button and bar on a stand-in for One UI Home (`.github/testhome`),
   which builds them in seven different ways, since how One UI does it isn't known.
+- `.github/slip_check.py` taps them at the worst moments, to the millisecond (`Fingers` in the test agent): twice in a
+  row, right after the panel or something else has gone, and with no cover at all.
 
 They print crashes and screenshots into the job log; `python3 .github/log_shots.py <job log> <directory>` turns those
-back into images. One UI's blur and One UI Home itself can't be checked this way.
+back into images. The checks of moments run on a quarter of the pixels, which makes an emulator about as quick as a
+phone. One UI's blur and One UI Home itself can't be checked this way.
 
 ## Known limits
 

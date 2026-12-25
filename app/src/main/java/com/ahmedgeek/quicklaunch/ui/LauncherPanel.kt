@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.SystemClock
 import android.os.Trace
 import android.text.Editable
 import android.text.InputType
@@ -105,8 +106,12 @@ class LauncherPanel(
 
     /** The arrow keys were used, so new results must not move the selection back to the top. */
     private var movedByKeys = false
-    private var launched = false
+
+    /** Something was opened from here, so the panel is on its way out. */
+    var launched = false
+        private set
     private var active = false
+    private var shownAt = 0L
     private var dragging = false
 
     /** Something changed while a finger was on the results; applied when it lifts. */
@@ -175,7 +180,8 @@ class LauncherPanel(
                 else -> false
             }
         }
-        windowRoot.findViewById<View>(R.id.root).setOnClickListener { if (!entrance.isRunning) host.dismiss() }
+        // Whoever taps twice to open it doesn't want to close it.
+        windowRoot.findViewById<View>(R.id.root).setOnClickListener { if (!entrance.isRunning && SystemClock.uptimeMillis() - shownAt > 400) host.dismiss() }
         card.setOnClickListener { /* consume: taps on the card never dismiss */ }
         chip.setOnClickListener { flow.cancel() }
         sendButton.setOnClickListener { activateFirst() }
@@ -225,7 +231,12 @@ class LauncherPanel(
         entrance.refresh()
     }
 
-    private fun showBehind() = host.setBehind(glass.dim * entrance.behind, (glass.systemBlurRadius * entrance.behind).toInt())
+    /** In steps: each of them is a message to the window manager, which has its hands full while the panel opens. */
+    private fun showBehind() {
+        val steps = if (glass.usesOneUi) 6 else 16 // only darker, or blurred as well
+        val behind = Math.round(entrance.behind * steps) / steps.toFloat()
+        host.setBehind(glass.dim * behind, (glass.systemBlurRadius * behind).toInt())
+    }
 
     // ---- Lifecycle -----------------------------------------------------------------------------
 
@@ -235,6 +246,7 @@ class LauncherPanel(
      */
     fun onShown(initialQuery: String? = null) {
         active = true
+        shownAt = SystemClock.uptimeMillis()
         launched = false
         stale = false
         link = null
@@ -261,14 +273,14 @@ class LauncherPanel(
         } else {
             onTyped(text)
         }
-        // Succeeds only if the window already has focus (a re-show); otherwise onWindowFocusGained retries.
         refreshLink()
         input.requestFocus()
-        windowRoot.post {
-            if (!active) return@post
-            app.index.revalidate(force = false)
-            prewarm()
-        }
+        windowRoot.postDelayed({ // not while the panel is unfolding
+            if (active) {
+                app.index.revalidate(force = false)
+                prewarm()
+            }
+        }, 400)
     }
 
     /** Icons and shortcuts of the apps most likely to come up, ready before the first letter. */
@@ -307,21 +319,36 @@ class LauncherPanel(
 
     /** Android 10+ releases the clipboard only to the focused window; hosts call this when focus arrives. */
     fun onWindowFocusGained() {
+        frame.onFocus()
         if (active && !linkChecked) refreshLink()
     }
 
     private fun showKeyboard() {
-        if (!hardwareKeyboard && !frame.keyboardVisible) KeyboardUtil.showIme(input)
+        if (active && !launched && !hardwareKeyboard && !frame.keyboardVisible) KeyboardUtil.showIme(input)
     }
 
-    /** Reads the clipboard once per show. */
+    /** What is about to happen behind the panel may take the keyboard away for a moment. The card doesn't move for that. */
+    fun holdKeyboard() {
+        if (hardwareKeyboard || frame.roomy) return
+        frame.expectKeyboard(unsettled = true)
+        windowRoot.postDelayed({ if (!frame.roomy) showKeyboard() }, 700)
+    }
+
+    /**
+     * Reads the clipboard once per show, which Android 10 and later allow only the window that has the focus: so this
+     * is called again when it gets it. It can take Android a while to answer, and just then the panel is unfolding.
+     */
     private fun refreshLink() {
-        val found = app.clipboardLinks.currentLink()
-        if (found == null && !windowRoot.hasWindowFocus()) return // not yet allowed to read; try again on focus
+        if (linkChecked || !windowRoot.hasWindowFocus()) return
         linkChecked = true
-        if (found == link) return
-        link = found
-        if (raw.isEmpty() && !flow.isActive) refresh()
+        Bg.icons.execute {
+            val found = app.clipboardLinks.currentLink()
+            Bg.main.post {
+                if (!active || found == link) return@post
+                link = found
+                if (raw.isEmpty() && !flow.isActive) refresh()
+            }
+        }
     }
 
     // ---- Search --------------------------------------------------------------------------------

@@ -223,7 +223,9 @@ class SettingsActivity : Activity() {
         ui.row(
             "Side button and corner swipe",
             when (state) {
-                AssistantState.FULL -> "Quick Launch is your digital assistant. It can also hand your screen to an AI app and show apps' own shortcuts."
+                AssistantState.FULL ->
+                    if (prefs.screenWithheld) "Quick Launch is your digital assistant. To also ask about your screen, let it use screenshots: that is in the same place."
+                    else "Quick Launch is your digital assistant. It can also hand your screen to an AI app and show apps' own shortcuts."
                 AssistantState.BASIC -> "On. To also ask about your screen and see apps' shortcuts, choose None as the assistant app and then Quick Launch again."
                 AssistantState.OFF -> "Choose Quick Launch as the digital assistant app."
             },

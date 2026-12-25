@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ContextThemeWrapper
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import com.ahmedgeek.quicklaunch.LaunchActivity
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
@@ -41,16 +42,50 @@ class OverlayController(private val app: QuickLaunchApp) {
 
     val isShowing: Boolean get() = root != null
 
-    /** Told when the panel opens and when it closes. */
-    var onShowing: ((Boolean) -> Unit)? = null
+    /** The number under which Android lists the panel's window for accessibility services; -1 while there is none. */
+    val windowId: Int
+        get() = root?.let { @Suppress("DEPRECATION") AccessibilityNodeInfo.obtain(it).windowId } ?: -1
+
+    /** For whoever has to know what becomes of the panel. */
+    interface Watcher {
+        /** It has been told to open. */
+        fun onOpening()
+
+        /** It is there: from now on it gets the touches. */
+        fun onInPlace()
+
+        /** [back]: what was behind it, or the Home screen, is in front again; nothing was opened from it. */
+        fun onClosed(back: Boolean)
+    }
+
+    var watcher: Watcher? = null
 
     /** The system sends this on Home, Recents and similar; an overlay window gets no focus loss for those. */
     private val closeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_CLOSE_SYSTEM_DIALOGS) hide()
+            if (intent.action != Intent.ACTION_CLOSE_SYSTEM_DIALOGS) return
+            val home = intent.getStringExtra("reason") == "homekey"
+            val now = SystemClock.uptimeMillis()
+            if (now < stayUntil || home && homeToCome && now < stayUntil + 4_000) {
+                homeToCome = false
+                return
+            }
+            hide(back = home, why = if (home) "Home" else "recent apps and the like")
         }
     }
     private var receiverRegistered = false
+
+    /** Until then nothing about the Home button closes the panel, and later on not the press still to come. */
+    private var stayUntil = 0L
+    private var homeToCome = false
+
+    /** Home is about to be pressed for the sake of what is behind the panel. The panel stays, and so does its keyboard. */
+    fun stayThroughHome() {
+        if (root == null) return
+        stayUntil = SystemClock.uptimeMillis() + 1_000
+        homeToCome = true
+        panel?.holdKeyboard()
+    }
 
     fun canShow(): Boolean = Settings.canDrawOverlays(app)
 
@@ -73,14 +108,21 @@ class OverlayController(private val app: QuickLaunchApp) {
         LayoutInflater.from(themed).inflate(R.layout.activity_launch, newRoot, true)
 
         val host = object : LauncherPanel.Host {
-            override fun dismiss() = hide()
+            override fun dismiss() = hide(back = panel?.launched == false, why = "dismissed")
             override fun onDragStarted() = setPassThrough(true)
             override fun onDragCancelled() = setPassThrough(false)
             override fun setBehind(dim: Float, blurRadius: Int) = applyBehind(dim, blurRadius)
         }
         val newPanel = LauncherPanel(app, newRoot, host)
         newRoot.onKey = { newPanel.handleKey(it) }
-        newRoot.onFocusLost = { if (newRoot.alpha > 0f) hide() }
+        newRoot.onFocusLost = {
+            if (newRoot.alpha > 0f) {
+                // While Home is pressed for what is behind the panel, the focus may be elsewhere for a moment.
+                val wait = stayUntil - SystemClock.uptimeMillis()
+                if (wait <= 0) hide(why = "no focus")
+                else newRoot.postDelayed({ if (root === newRoot && !newRoot.hasWindowFocus()) hide(why = "no focus") }, wait)
+            }
+        }
 
         val lp = buildLayoutParams(newPanel)
         val debug = Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)
@@ -99,11 +141,12 @@ class OverlayController(private val app: QuickLaunchApp) {
             if (debug) Log.d(QuickLaunchApp.TAG, "overlay addView done")
         } catch (e: RuntimeException) {
             Log.w(QuickLaunchApp.TAG, "overlay addView failed", e)
+            onOutcome(false)
             return
         }
         root = newRoot
         panel = newPanel
-        onShowing?.invoke(true)
+        watcher?.onOpening()
         // Some apps (Settings, secure screens) set HIDE_NON_SYSTEM_OVERLAY_WINDOWS: our window then exists but is
         // never shown or focused. Focus is the only client-visible signal, and WM defers focus changes until the
         // pending transition ends, so the timeout has to be generous and counted from our first frame.
@@ -112,12 +155,14 @@ class OverlayController(private val app: QuickLaunchApp) {
             newPanel.onWindowFocusGained() // clipboard becomes readable only now
             if (!decided) {
                 decided = true
+                watcher?.onInPlace()
                 LaunchActivity.closeIfOpen()
                 onOutcome(true)
             }
         }
         val waited = object : Runnable {
             private var due = 0L
+            private var again = false
 
             fun startIn(ms: Long) {
                 due = SystemClock.uptimeMillis() + ms
@@ -126,14 +171,16 @@ class OverlayController(private val app: QuickLaunchApp) {
 
             override fun run() {
                 if (decided || root !== newRoot) return
-                if (SystemClock.uptimeMillis() - due > 150) {
-                    // This thread was held up (a slow first start): news of the focus may be next in the queue.
-                    startIn(300)
+                val late = SystemClock.uptimeMillis() - due > 150
+                if (late || !again) {
+                    // This thread may have been held up, by a slow first start for instance: then news of the focus is next.
+                    again = true
+                    startIn(if (late) 300 else 100)
                     return
                 }
                 decided = true
                 Log.i(QuickLaunchApp.TAG, "overlay never focused: hidden by the foreground app, falling back")
-                hide()
+                hide(why = "hidden")
                 onOutcome(false)
             }
         }
@@ -171,9 +218,13 @@ class OverlayController(private val app: QuickLaunchApp) {
         })
     }
 
-    fun hide() {
+    /** [back]: to whatever was there before, or to the Home screen. */
+    fun hide(back: Boolean = false, why: String = "asked to") {
         val r = root ?: return
         root = null
+        stayUntil = 0
+        homeToCome = false
+        if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "overlay closed: $why")
         panel?.onHidden()
         panel = null
         if (receiverRegistered) {
@@ -189,7 +240,7 @@ class OverlayController(private val app: QuickLaunchApp) {
         } catch (e: RuntimeException) {
             Log.w(QuickLaunchApp.TAG, "overlay removeView failed", e)
         }
-        onShowing?.invoke(false)
+        watcher?.onClosed(back)
     }
 
     private fun buildLayoutParams(panel: LauncherPanel): WindowManager.LayoutParams {
