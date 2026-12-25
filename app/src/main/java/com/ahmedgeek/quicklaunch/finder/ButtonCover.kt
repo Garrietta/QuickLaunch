@@ -128,8 +128,9 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
     /** Let new touches through from now on, for handing one on to the Home screen. A finger that is down stays here. */
     fun letThrough() {
         wasInTheWay = false
-        if (place == null || through) return
+        if (through) return
         through = true
+        if (place == null) return // it is on its way out as it is, which can take Android a moment as well
         params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         update()
     }
