@@ -16,6 +16,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import com.ahmedgeek.quicklaunch.QuickLaunchApp
 import com.ahmedgeek.quicklaunch.R
@@ -116,6 +117,20 @@ class ButtonCover(service: AccessibilityService, private val listener: Listener)
     /** Out of the way for a while, but ready. */
     fun rest() {
         if (inUse) leaving = true else letThrough()
+    }
+
+    /** Runs [then] as soon as Android has been told what was asked for last. False if there is nothing to wait for. */
+    fun whenInPlace(then: Runnable): Boolean {
+        if (place == null || !view.isAttachedToWindow) return false
+        view.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                view.viewTreeObserver.removeOnPreDrawListener(this)
+                view.post(then)
+                return true
+            }
+        })
+        view.invalidate()
+        return true
     }
 
     /** What the finger wanted has been seen to. */

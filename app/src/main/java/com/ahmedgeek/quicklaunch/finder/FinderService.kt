@@ -166,23 +166,24 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
             uncover.run()
         }
 
-        override fun onClosed(back: Boolean) {
+        override fun onClosed(back: Boolean, remove: Runnable): Boolean {
             val now = SystemClock.uptimeMillis()
             closedAt = now
             panelUp = false
             main.removeCallbacks(uncover)
+            look(0)
             val b = spot
-            if (back && overButton && b != null) {
-                // The Home screen is as it was, so be there before the next tap, and make sure afterwards.
-                last = Look(Sight.AWAY)
-                backUntil = now + BEHIND_MS + 200 // the panel's keyboard takes a little longer to go
-                listen()
-                layCover(b)
-            } else {
+            if (!back || !overButton || b == null) {
                 backUntil = 0
                 cover.hide()
+                return false
             }
-            look(0)
+            // The Home screen is as it was, so be there before the next tap, and make sure afterwards.
+            last = Look(Sight.AWAY)
+            backUntil = now + BEHIND_MS + 200 // the panel's keyboard takes a little longer to go
+            listen()
+            layCover(b)
+            return cover.whenInPlace(remove)
         }
     }
 

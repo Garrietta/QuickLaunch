@@ -54,8 +54,12 @@ class OverlayController(private val app: QuickLaunchApp) {
         /** It is there: from now on it gets the touches. */
         fun onInPlace()
 
-        /** [back]: what was behind it, or the Home screen, is in front again; nothing was opened from it. */
-        fun onClosed(back: Boolean)
+        /**
+         * It is closed. [back]: what was behind it, or the Home screen, is in front again; nothing was opened from it.
+         * Whoever puts something in its place may return true and run [remove] once that is there: so nothing gets touched
+         * in between. That has to be soon, the panel is still on the screen.
+         */
+        fun onClosed(back: Boolean, remove: Runnable): Boolean
     }
 
     var watcher: Watcher? = null
@@ -235,12 +239,22 @@ class OverlayController(private val app: QuickLaunchApp) {
             blurListener?.let { wm.removeCrossWindowBlurEnabledListener(it) }
             blurListener = null
         }
-        try {
-            wm.removeViewImmediate(r)
-        } catch (e: RuntimeException) {
-            Log.w(QuickLaunchApp.TAG, "overlay removeView failed", e)
+        var removed = false
+        val remove = Runnable {
+            if (removed) return@Runnable
+            removed = true
+            try {
+                wm.removeViewImmediate(r)
+            } catch (e: RuntimeException) {
+                Log.w(QuickLaunchApp.TAG, "overlay removeView failed", e)
+            }
         }
-        watcher?.onClosed(back)
+        if (watcher?.onClosed(back, remove) == true) {
+            r.viewTreeObserver.addOnPreDrawListener { false } // what is on the screen stays as it is until then
+            r.postDelayed(remove, 60)
+        } else {
+            remove.run()
+        }
     }
 
     private fun buildLayoutParams(panel: LauncherPanel): WindowManager.LayoutParams {
