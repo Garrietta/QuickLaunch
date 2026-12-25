@@ -2,16 +2,13 @@ package com.ahmedgeek.quicklaunch.ui
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Insets
 import android.os.Build
-import android.util.Log
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimationControlListener
 import android.view.WindowInsetsAnimationController
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.RequiresApi
-import com.ahmedgeek.quicklaunch.QuickLaunchApp
 
 object KeyboardUtil {
     /** Debug builds: an emulator always claims to have a keyboard. */
@@ -23,6 +20,9 @@ object KeyboardUtil {
      */
     var reportedFirst = 0
 
+    /** For that: how tall the panel is to take the keyboard for until it really slides in. */
+    var pretended = 0
+
     @RequiresApi(Build.VERSION_CODES.R)
     private fun showReportedFirst(view: View) {
         val root = view.rootView
@@ -32,11 +32,9 @@ object KeyboardUtil {
             return
         }
         fun report(height: Int) {
-            val now = root.rootWindowInsets ?: return
-            val ime = WindowInsets.Type.ime()
-            root.dispatchApplyWindowInsets(WindowInsets.Builder(now).setInsets(ime, Insets.of(0, 0, 0, height)).setVisible(ime, height > 0).build())
+            pretended = height
+            root.requestApplyInsets()
         }
-        Log.d(QuickLaunchApp.TAG, "keyboard reported")
         report((root.height * 0.44f).toInt())
         if (reportedFirst > 1) root.postDelayed({ report(0) }, 30)
         root.postDelayed({ showIme(view) }, 60)

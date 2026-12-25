@@ -169,7 +169,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
             if (back && overButton && b != null) {
                 // The Home screen is as it was, so be there before the next tap, and make sure afterwards.
                 last = Look(Sight.AWAY)
-                backUntil = now + BACK_MS
+                backUntil = now + BEHIND_MS + 200 // the panel's keyboard takes a little longer to go
                 listen()
                 layCover(b)
             } else {
@@ -231,7 +231,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
                     goneUntil = 0
                     // The button is most likely where it was: cover it first and make sure afterwards.
                     if (last.sight == Sight.AWAY && !panelUp && !passing) {
-                        backUntil = now + BACK_MS
+                        backUntil = now + BEHIND_MS
                         spot?.let { layCover(it) }
                     }
                     listen()
@@ -240,7 +240,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
                     if (homeLast && home.shows) seenAt = now
                     homeLast = false
                     backUntil = 0
-                    goneUntil = now + GONE_MS
+                    goneUntil = now + BEHIND_MS
                     cover.hide()
                 }
                 look(0)
@@ -434,9 +434,12 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     }
 
     private val late = Runnable {
-        if (tap != null) {
-            debug("a tap, and no answer yet")
-            open()
+        tap?.let { at ->
+            val now = SystemClock.uptimeMillis()
+            val there = last.sight == Sight.BUTTON && now >= goneUntil || now < backUntil
+            debug("a tap, and no answer yet, ${if (there) "opening" else "handed on"}")
+            tap = null
+            if (there) open() else passOn(listOf(at), 40)
         }
     }
 
@@ -594,8 +597,7 @@ class FinderService : AccessibilityService(), ButtonCover.Listener {
     }
 
     companion object {
-        private const val BACK_MS = 700L
-        private const val GONE_MS = 500L
+        private const val BEHIND_MS = 500L
 
         /** Samsung's Finder is open, and One UI Home listens again, after this long. */
         private const val OPENING_MS = 300L

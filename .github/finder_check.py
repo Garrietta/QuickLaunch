@@ -187,8 +187,11 @@ for wait in (0, 0, 0.1, 0.25):
     time.sleep(wait)
     press()
     time.sleep(2)
-    mine, its = finder_log().count('a tap on'), agent_log().count('TOUCH')
+    mine, its = finder_log().count('a tap'), agent_log().count('TOUCH')
     expect(f'a tap in an app that has just opened is its own ({wait} s)', its == 1 or not mine, f'{mine} {its} {told()} {finder_log()}')
+    if panel_open():
+        key(4)
+        time.sleep(1.5)
     clear_log()
     press()
     time.sleep(1)

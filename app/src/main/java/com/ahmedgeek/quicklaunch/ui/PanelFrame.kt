@@ -107,7 +107,7 @@ class PanelFrame(
         columns = columnsIn(minOf(res.displayMetrics.widthPixels - side * 2, maxWidth)) // until the real width is known
         ViewCompat.setOnApplyWindowInsetsListener(windowRoot) { _, insets ->
             bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val ime = insets.getInsets(IME).bottom
+            val ime = maxOf(insets.getInsets(IME).bottom, KeyboardUtil.pretended)
             keyboardVisible = ime > bars.bottom
             if (keyboardVisible) {
                 keyboardHeight = ime
@@ -217,6 +217,7 @@ class PanelFrame(
     /** The panel is closing; a keyboard that hasn't come yet says nothing about the next time. */
     fun onHidden() {
         hasArrived()
+        KeyboardUtil.pretended = 0
         sliding.clear()
         endSlide()
     }
@@ -272,7 +273,7 @@ class PanelFrame(
         override fun onPrepare(animation: WindowInsetsAnimationCompat) {
             if (animation.typeMask and IME == 0) return
             sliding.add(animation)
-            if (Log.isLoggable(QuickLaunchApp.TAG, Log.DEBUG)) Log.d(QuickLaunchApp.TAG, "keyboard slides")
+            KeyboardUtil.pretended = 0
             if (!expecting) startSlide(animation)
         }
 
