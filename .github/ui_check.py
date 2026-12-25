@@ -3,6 +3,7 @@
 hand-offs, replies and the assistant work, crashes, and screenshots. Run by .github/workflows/ui-check.yml.
 """
 from phone import *
+import os
 
 set_up()
 
@@ -353,6 +354,7 @@ sh(f'appops set {RELEASE} SYSTEM_ALERT_WINDOW allow')
 sh(f'cmd notification allow_listener {RELEASE}/{JAVA}.notify.NotificationListener')
 sh(f'cmd role add-role-holder android.app.role.ASSISTANT {RELEASE}')
 time.sleep(4)
+share_screen(True)
 
 
 def seen():

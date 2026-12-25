@@ -141,6 +141,7 @@ def prefs(**values):
     sh('chmod 644 /data/local/tmp/settings.xml')
     sh(f'run-as {PKG} mkdir -p shared_prefs')
     sh(f'run-as {PKG} cp /data/local/tmp/settings.xml shared_prefs/settings.xml', check=True)
+    sh(f'am force-stop {PKG}')  # Android starts its assistant again at once, perhaps before the file was there
 
 
 def history(*searches):
